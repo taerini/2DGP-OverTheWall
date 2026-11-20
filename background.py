@@ -1,5 +1,6 @@
 """구간별 배경 레이어(하늘 → 먼 배경 → 중간 배경 → 안개), 길과 와이어 지점, 떠다니는 입자."""
 import math
+import os
 import random
 
 import camera
@@ -8,7 +9,7 @@ import render
 from config import *
 
 FAR_P, MID_P, FOG_P = 0.12, 0.4, 0.65
-LANE_DROP = 10    # 발판 그림 아래끝이 길 높이보다 내려가는 만큼 (그림 높이 20, 윗면은 길 위 10)
+LANE_DROP = 20    # 발판 그림 아래끝이 길 높이보다 내려가는 만큼 (그림 높이 24, 풀 윗면이 길 높이)
 
 
 def px(name):
@@ -21,7 +22,14 @@ class Background:
         self.sky = [px(f"sky_px_{z['bg']}.png") for z in ZONES]
         self.far = [px(f"far_px_{z['bg']}.png") for z in ZONES]
         self.mid = [px(f"mid_px_{z['bg']}.png") for z in ZONES]
-        self.prop_img = [px(f"prop_px_{z['prop']}.png") for z in ZONES]
+        # 와이어 지점 나무: 종류별 그림이 있으면(prop_px_이름_0.png …) 나무마다 섞어 쓴다
+        self.prop_img = []
+        for z in ZONES:
+            name = z['prop']
+            imgs = []
+            while os.path.exists(f'resource/prop_px_{name}_{len(imgs)}.png'):
+                imgs.append(px(f'prop_px_{name}_{len(imgs)}.png'))
+            self.prop_img.append(imgs or [px(f'prop_px_{name}.png')])
         # 땅·발판: 모든 구간이 같은 그림을 구간 색으로 물들여 쓴다
         self.lane_mid = px('lane_px_mid.png')
         self.lane_left = px('lane_px_left.png')
@@ -122,7 +130,7 @@ class Background:
                 if i == 0:
                     _, bottom = camera.to_screen(0, ly - 78)
                     render.rect(0, 0, SCREEN_W, bottom + 2, GROUND_FILL)   # 땅 그림 아래 빈칸
-                    self.draw_strip(self.ground, x1, x2, ly - 78, 128)
+                    self.draw_strip(self.ground, x1, x2, ly - 78, self.ground.w)
                 else:
                     self.draw_strip(self.lane_mid, x1, x2, ly - LANE_DROP, 128)
                     sx, _ = camera.to_screen(x1, 0)
@@ -136,7 +144,8 @@ class Background:
             for ax, _, z in map_data.anchors[i]:
                 if not camera.visible(ax - 70, ax + 70):
                     continue
-                img = self.prop_img[z]
+                imgs = self.prop_img[z]
+                img = imgs[int(ax * 7.3) % len(imgs)]          # 자리마다 정해진 종류 (매 프레임 같은 나무)
                 render.tint(img, zone_color(ax, 'rim'))
                 sx, sy = camera.to_screen(ax, ly)
                 img.draw(sx, sy + img.h / 2 - 1)
