@@ -22,7 +22,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'resource')
 SRC = os.path.join(OUT, 'bg_px_src')
 SCALE = 3                        # 먼·중간 배경 픽셀 크기
-SKY_BANDS = 10
+SKY_BANDS = 10                   # 원래 하늘 그림의 색 띠 수 (그러데이션의 기준 색)
+SKY_H = 720                      # 하늘 그러데이션 높이 (화면 높이 그대로라 계단이 생기지 않는다)
 
 
 def src(name):
@@ -148,73 +149,107 @@ def skies():
         if not os.path.exists(os.path.join(OUT, name)):
             name = 'sky_px_%d.png' % n
         sky = Image.open(os.path.join(OUT, name)).convert('RGBA')
-        out = Image.new('RGBA', sky.size)
+        # 띠마다 가운데 색을 뽑아, 그 사이를 끊김 없는 그러데이션으로 잇는다 (칸으로 나뉘어 보이지 않게)
         band = sky.height / SKY_BANDS
-        for y in range(sky.height):
-            c = sky.getpixel((0, int(int(y / band) * band + band / 2)))
-            for x in range(sky.width):
-                out.putpixel((x, y), c)
+        keys = [(band * (i + 0.5) / sky.height, sky.getpixel((0, int(band * (i + 0.5))))[:3]) for i in range(SKY_BANDS)]
+        out = Image.new('RGBA', (8, SKY_H))
+        for y in range(SKY_H):
+            t = (y + 0.5) / SKY_H
+            i = max(0, min(SKY_BANDS - 2, int(t * SKY_BANDS - 0.5)))
+            (t0, c0), (t1, c1) = keys[i], keys[i + 1]
+            k = (t - t0) / (t1 - t0)                         # 양 끝은 같은 기울기로 조금 더 이어 간다
+            c = tuple(max(0, min(255, round(c0[j] + (c1[j] - c0[j]) * k))) for j in range(3))
+            for x in range(8):
+                out.putpixel((x, y), c + (255,))
         save(out, 'sky_px_%d.png' % n)
 
 
-GROUND_FEET = 32                 # 원본 땅 그림에서 발이 닿을 줄 (빽빽한 풀밭 가운데)
+GROUND_FEET = 16                 # 땅 타일에서 발이 닿는 줄 (위에서부터): 그 위는 풀잎
 GROUND_DRAW = 78                 # background.py 가 땅을 길 높이보다 이만큼 아래에서 그린다
+GROUND_W = 512                   # 땅 타일 폭 (넓게 해서 반복이 덜 보이게)
+GROUND_RUN = (6, 16)             # 풀 그림을 섞어 이을 때 한 번에 가져오는 세로 조각 폭 (풀포기 모양이 살 만큼)
+GROUND_SINK = 5                  # 발이 풀 윗면보다 이만큼 아래 (풀숲에 살짝 묻힌다)
+GROUND_BOTTOM = (40, 56, 40)     # 땅 맨 아래 짙은 풀색 (config.GROUND_FILL 과 같게)
+ART_SCALE = 0.5                  # 주인공처럼 큰 그림을 줄여 쓴다 (선이 가늘어 그림체가 맞는다)
+LEDGE_SCALE = 0.55               # 공중 발판은 조금 덜 줄인다 (흙 두께가 보이게)
+
+
+def shrink(im, k):
+    """큰 그림을 부드럽게 줄이고, 반투명 가장자리는 또렷하게 끊는다"""
+    im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+    im.putalpha(im.getchannel('A').point(lambda v: 255 if v > 110 else 0))
+    return im
+
+
+def surface_row(im, need=0.7):
+    """그림에서 땅 윗면 줄: 불투명한 칸이 가로의 need 이상인 첫 줄 (그 위는 풀잎)"""
+    a = im.getchannel('A')
+    for y in range(im.height):
+        if sum(1 for x in range(im.width) if a.getpixel((x, y))) >= im.width * need:
+            return y
+    return 0
 
 
 def ground():
-    g = src('ground_raw.png')
-    ImageDraw.floodfill(g, (64, 0), (0, 0, 0, 0), thresh=40)       # 풀 위 하늘색
-    # 발 줄이 그림 아래에서 GROUND_DRAW 위에 오도록: 위 빈 줄은 자르고 아래는 흙을 이어 붙인다
-    top = g.getbbox()[1]
-    g = g.crop((0, top, g.width, g.height))
-    h = GROUND_DRAW + GROUND_FEET - top
-    if h > g.height:
-        ext = Image.new('RGBA', (g.width, h))
-        ext.paste(g, (0, 0))
-        dirt = g.crop((0, g.height - 20, g.width, g.height))
-        for y in range(g.height, h, 20):
-            ext.paste(dirt, (0, y))
-        g = ext
-    half = g.crop((0, 0, 64, g.height))
-    t = Image.new('RGBA', (128, g.height))
-    t.paste(half, (0, 0))
-    t.paste(ImageOps.mirror(half), (64, 0))
-    save(t, 'ground_px.png')
-
-
-LANE_TOP = 12                    # 발판 윗부분(풀)에서 남기는 줄 수
-LANE_BOTTOM = 8                  # 발판 아랫부분(울퉁불퉁한 끝)에서 남기는 줄 수
-
-
-def thin(img):
-    """가운데 흙을 잘라 내고 윗부분과 아래 끝만 이어 붙여 발판 두께를 절반으로"""
-    end = img.getbbox()[3]
-    out = Image.new('RGBA', (img.width, LANE_TOP + LANE_BOTTOM))
-    out.paste(img.crop((0, 0, img.width, LANE_TOP)), (0, 0))
-    out.paste(img.crop((0, end - LANE_BOTTOM, img.width, end)), (0, LANE_TOP))
-    return out
+    """바닥 땅 타일 GROUND_W × (GROUND_FEET + GROUND_DRAW): 주인공 그림체로 만든 들판 풀밭(ground2_raw)을 줄여 쓴다.
+    발은 풀숲에 살짝 묻히고(GROUND_SINK), 원본의 세로 조각을 무작위로 섞어 이어 같은 무늬가 되풀이되지 않는다."""
+    g = shrink(src('ground2_raw.png'), ART_SCALE)
+    feet = surface_row(g, 0.95) + GROUND_SINK
+    g = g.crop((0, feet - GROUND_FEET, g.width, g.height))
+    import random as _r
+    rnd = _r.Random(6)
+    h = GROUND_FEET + GROUND_DRAW
+    art = g.crop((0, 0, g.width, min(g.height, h)))           # 풀 그림을 아래까지 쓴다
+    out = Image.new('RGBA', (GROUND_W, h))
+    x = 0
+    while x < GROUND_W:                                      # 원본의 세로 조각을 무작위로 골라 잇는다 (거울 반복·같은 무늬 반복 없이)
+        run = min(rnd.randint(GROUND_RUN[0], GROUND_RUN[1]), GROUND_W - x)
+        sx = rnd.randrange(0, art.width - run)
+        out.paste(art.crop((sx, 0, sx + run, art.height)), (x, 0))
+        x += run
+    for y in range(art.height, h):                           # 그림보다 아래(화면 밖에 가까운 곳)는 맨 아래 줄에서 짙은 풀색으로
+        d = (y - art.height) / max(1, h - art.height)
+        for xx in range(GROUND_W):
+            c = out.getpixel((xx, art.height - 1))
+            out.putpixel((xx, y), lerp(c, GROUND_BOTTOM, min(1.0, 0.5 + d)) + (255,))
+    save(out, 'ground_px.png')
 
 
 def lanes():
-    s = src('ledge_raw.png')
-    s = s.crop(s.getbbox())
-    s = s.resize((s.width * 2, s.height * 2), Image.NEAREST)
+    """공중 발판: 주인공 그림체로 만든 떠 있는 땅(ledge2_raw)을 줄여 왼끝·가운데·오른끝(24 / 128 / 24px)으로 자른다.
+    가운데는 뒤집어 이어 끊김 없이 반복된다. background.LANE_DROP = 그림 높이 - 윗면 줄"""
+    s = src('ledge2_raw.png')
+    s = shrink(s.crop(s.getbbox()), LEDGE_SCALE)
     h = s.height
-    save(thin(s.crop((0, 0, 24, h))), 'lane_px_left.png')
-    save(thin(s.crop((s.width - 24, 0, s.width, h))), 'lane_px_right.png')
-    cx = s.width // 2
-    half = s.crop((cx - 64, 0, cx, h))
+    save(s.crop((0, 0, 24, h)), 'lane_px_left.png')
+    save(s.crop((s.width - 24, 0, s.width, h)), 'lane_px_right.png')
+    cx = s.width // 2                                   # 가운데 64px (양 끝 둥근 부분은 빼고) 를 뒤집어 이어 128px
+    half = s.crop((cx - 32, 0, cx + 32, h))
     mid = Image.new('RGBA', (128, h))
     mid.paste(half, (0, 0))
     mid.paste(ImageOps.mirror(half), (64, 0))
-    save(thin(mid), 'lane_px_mid.png')
+    save(mid, 'lane_px_mid.png')
+    print('ledge height', h, 'surface row', surface_row(mid), '→ LANE_DROP', h - surface_row(mid))
 
 
 PROP_SCALE = 0.85                # 나무를 원본보다 조금 낮게
 
 
+PINE_VARIANTS = 4                # 들판 소나무 종류 수 (주인공 그림체로 만든 pine0~3_raw)
+PINE_H = 100                     # 소나무 키 (화면 px)
+
+
 def props():
-    for name in ('pine', 'bigtree'):
+    # 들판 소나무: 큰 그림을 줄여 쓴다 (주인공처럼 선이 가늘게). 와이어 나무마다 네 종류가 섞여 나온다
+    for i in range(PINE_VARIANTS):
+        p = src('pine%d_raw.png' % i)
+        p = p.crop(p.getbbox())
+        p = shrink(p, PINE_H / p.height)
+        p = p.crop(p.getbbox())
+        save(p, 'prop_px_pine_%d.png' % i)
+        if i == 0:
+            save(p, 'prop_px_pine.png')
+    for name in ('bigtree',):
         p = src(name + '_raw.png')
         p = p.crop((0, 0, p.width, p.getbbox()[3]))
         p = p.resize((round(p.width * PROP_SCALE), round(p.height * PROP_SCALE)), Image.NEAREST)

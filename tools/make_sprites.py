@@ -1782,7 +1782,10 @@ def make_backgrounds():
     px = vig.load()
     for y in range(180):
         for x in range(320):
-            r = math.hypot((x - 159.5) / 160, (y - 89.5) / 90)
+            dy = (y - 89.5) / 90
+            if dy > 0:                       # 아래쪽은 어둡게 하지 않는다 (바닥 풀밭 위에 둥근 경계가 생기지 않게)
+                dy = 0.0
+            r = math.hypot((x - 159.5) / 160, dy)
             px[x, y] = (0, 0, 0, int(200 * max(0.0, r - 0.6) ** 1.5 / 0.4 ** 1.5 * 0.6))
     save(vig, 'vignette.png')
 
