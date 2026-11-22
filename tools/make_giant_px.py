@@ -1,16 +1,15 @@
-"""PixelLab 기본 거인 시트 합치기 (기존 거인 시트 형식: 128 단위 칸, 왼쪽을 봄).
+"""PixelLab 거인 시트 합치기 (왼쪽을 보는 거인 프레임을 줄마다 골라 한 장으로 붙인다).
 
-PixelLab 에서 만든 '기본 거인'(왼쪽 방향) 프레임을 resource/giant_px_src/ 에 받아 두고,
-줄마다 프레임을 골라 한 장으로 붙인다. 그림은 고치지 않는다.
-- 프레임 캔버스는 124×124, 발바닥은 y=106. 칸(128)에서 발바닥이 BASE(4) 위에 오도록 놓는다.
-- 그림 1px = 1 단위 (cell_px = cell = 128). 서 있을 때 키 HEIGHT = 88.
-- 목덜미 좌표: 걷기 0번 프레임의 머리를 본으로 잡고, 프레임마다 머리 위치를 찾아 그만큼 옮긴다.
+PixelLab 에서 만든 거인 프레임을 resource/<거인>_src/<동작>/west/ 에 받아 두고,
+아래 GIANTS 설정대로 줄마다 프레임을 골라 붙인다. 그림은 고치지 않는다.
+- 칸 크기(cell)·발바닥 높이(foot)는 거인마다 정한다. 발바닥이 칸 아래 BASE(4) 위에 오도록 놓고, 칸 밖으로 나간 부분은 자른다.
+- 목덜미 좌표: 걷기 첫 프레임의 머리를 본으로 잡고, 프레임마다 머리 위치를 찾아 그만큼 옮긴다.
   엎드린 death 뒤쪽 프레임은 머리가 누워서 따로 정한다.
 - 맞았을 때 번쩍이는 하얀 판: 검은 외곽선만 두고 나머지를 흰색으로.
 
 실행: python tools/make_giant_px.py [basic|thin ...]   (안 주면 전부)
   →  resource/giant_px.png · giant_px_flash.png · giant_px_meta.json  (기본 거인)
-     resource/giant_thin.png · giant_thin_flash.png · giant_thin_meta.json  (마른 거인)
+     resource/giant_thin.png · giant_thin_flash.png · giant_thin_meta.json  (기행종: 날뛰는 거인)
      resource/giant_female*.png · giant_female_meta.json  (여성형 거인)
      resource/giant_beast_px*.png · giant_beast_px_meta.json  (짐승 거인. giant_beast.png 는 make_sprites.py 의 예전 그림)
 (필요: pillow, numpy)
@@ -25,12 +24,9 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'resource')
 
-CELL = 128
+CELL_DEFAULT = 128               # 칸 크기 (거인마다 cell 로 바꿀 수 있다: 큰 원본은 큰 칸)
 BASE = 4
-SRC_N = 124                      # PixelLab 프레임 캔버스
-FOOT = 106                       # 프레임 안 발바닥 높이
-OX = (CELL - SRC_N) // 2         # 칸 안에 놓을 x 여백
-OY = CELL - BASE - FOOT          # 칸 안에 놓을 y 여백 (발바닥을 기준선에)
+FOOT_DEFAULT = 106               # 프레임 안 발바닥 높이 (124 캔버스). 거인마다 foot 로 바꾼다
 
 # 거인 종류별 설정
 #   src: PixelLab 원본 폴더, out: 결과 이름(out.png, out_flash.png, out_meta.json)
@@ -40,44 +36,86 @@ OY = CELL - BASE - FOOT          # 칸 안에 놓을 y 여백 (발바닥을 기�
 #   lying: death 에서 엎드려 누운 프레임, lying_nape: 누운 프레임의 그림 왼쪽 위에서 목덜미까지
 #   blend: death 에서 넘어지는 중간 프레임 → (앞 프레임, 뒤 프레임) 사이를 잇는다
 GIANTS = {
+    # 기본 거인 (새 그림체): 예전 기본 거인의 모습·피부색 그대로, 주인공 그림체로 크게(256) 다시 그린 그림.
+    # PixelLab 그림 한 장을 움직인 프레임이라 0번은 원본 그대로 선 자세. 칸도 256 으로 크다
     'basic': dict(
-        src='giant_px_src', out='giant_px', height=88.0,
-        head_box=(40, 18, 74, 50), nape_pt=(70, 44),
+        src='giant_px2_src', out='giant_px', height=218.0, cell=256, foot=237,
+        head_box=(79, 19, 145, 56), nape_pt=(138, 51),
         rows=[
-            ('walk',  'walk',   [0, 1, 2, 3, 4, 5, 6, 7]),
-            ('grab',  'attack', [0, 1, 2, 3, 4, 5, 6, 7]),   # 크게 휘둘러 치는 공격
-            ('kneel', 'kneel',  [0, 2, 3, 7]),               # 앞으로 털썩 무릎 꿇기
-            ('death', 'death',  [0, 1, 2, 3, 4, 5, 6, 7]),   # 앞으로 쓰러져 엎드림
-            ('guard', 'guard',  [1, 2]),                     # 손으로 목 뒤 가리기
-            ('run',   'run',    [0, 1, 2, 3, 4, 5, 6, 7]),
+            ('walk',  'walk',   [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('grab',  'attack', [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('kneel', 'kneel',  [0, 3, 4, 8]),
+            ('death', 'death2', [0, 1, 2, 3, 4, 5, 6, 7]),   # 무릎이 꺾여 주저앉았다가(0~2) 힘이 빠져 고꾸라져 죽음(3~7, 눈 감고 얼굴을 바닥에)
+            ('guard', 'guard',  [3, 4]),
+            ('run',   'run',    [1, 2, 3, 4, 5, 6, 7, 8]),
         ],
-        lying={5, 6, 7}, lying_nape=(26, 8), blend={3: (2, 5), 4: (2, 5)}),
-    # 마른 거인 (날뛰는 거인): 늘 뛰어다녀서 walk 도 run 그림. grab 은 웅크렸다(0~4) 덮치는(5~7) 돌진
+        lying={5, 6, 7}, lying_nape=(48, 19), blend={}),
+    # 기행종 (날뛰는 거인, 새 그림): 다른 거인보다 조금 마른 몸, 짧은 검은 머리.
+    # 상체를 뒤로 젖히고 팔을 옆·뒤로 꺾은 채 미친 듯이 달린다 (crazy: 팔이 뒤에 있는 장만 골라 이은 달리기).
+    # grab 은 웅크렸다(1~3) 앞으로 몸을 날려 덮치는(4~6) 돌진, 7 착지. death2 = 무릎 꿇기 6 + 고꾸라짐 0·2·3·4·5·7·8
     'thin': dict(
-        src='giant_thin_src', out='giant_thin', height=86.0,
-        head_box=(38, 18, 62, 44), nape_pt=(61, 31),
+        src='giant_aber_src', out='giant_thin', height=219.0, cell=256, foot=238,
+        head_box=(83, 18, 125, 58), nape_pt=(121, 57),
         rows=[
-            ('walk',  'run',    [0, 1, 2, 3, 4, 5, 6, 7]),
-            ('grab',  'lunge',  [0, 1, 2, 3, 4, 5, 6, 7]),
-            ('kneel', 'kneel',  [0, 1, 2, 7]),
-            ('death', 'death',  [0, 1, 2, 3, 4, 5, 6, 7]),
-            ('guard', 'guard',  [2, 3]),
-            ('run',   'run',    [0, 1, 2, 3, 4, 5, 6, 7]),
+            ('walk',  'crazy',  [0, 1, 2, 3, 4, 5, 6, 7]),
+            ('grab',  'lunge',  [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('kneel', 'kneel',  [3, 5, 6, 8]),
+            ('death', 'death2', [0, 1, 2, 3, 4, 5, 6, 7]),
+            ('guard', 'guard',  [3, 4]),
+            ('run',   'crazy',  [0, 1, 2, 3, 4, 5, 6, 7]),
         ],
-        lying={4, 5, 6, 7}, lying_nape=(22, 5), blend={3: (2, 4)}),
-    # 여성형 거인 (영리한 거인 보스): 키 크고 날씬한 몸, 긴 검은 머리. 뒤로 쓰러져 머리가 오른쪽에 눕는다
+        lying={6, 7}, lying_nape=(41, 9), blend={5: (4, 6)}),
+    # 금발 거인 (3m 특수 거인): 키 크고 어깨 넓은 여성 거인, 5:5 가르마 금발 단발에 크게 웃는 얼굴. 주인공을 붙잡는다
+    # death2 = 무릎 꿇기 0·1 + 고꾸라짐(collapse) 0·2·3·4·6·8
+    'grin': dict(
+        src='giant_grin_src', out='giant_grin', height=242.0, cell=256, foot=253,
+        head_box=(104, 10, 150, 56), nape_pt=(141, 61),
+        rows=[
+            ('walk',  'walk',   [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('grab',  'attack', [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('kneel', 'kneel',  [0, 1, 4, 8]),
+            ('death', 'death2', [0, 1, 2, 3, 4, 5, 6, 7]),
+            ('guard', 'guard',  [3, 4]),
+            ('run',   'run',    [1, 2, 3, 4, 5, 6, 7, 8]),
+            # 붙잡기: 주인공이 있는 층에 따라 손을 뻗는 높이가 다르다. 0~3 손을 뻗어 쥐고, 4~7 쥔 주먹을 얼굴 앞으로 들어 올린다
+            ('grab_low',  'grab_low',  [1, 2, 3, 4, 5, 6, 7, 8]),   # 발이 있는 층: 무릎·허리를 굽혀 바닥에서
+            ('grab_mid',  'grab_mid',  [1, 2, 3, 4, 5, 6, 7, 8]),   # 그 위 층: 살짝 숙여 허리 높이에서
+            ('grab_high', 'grab_high', [1, 2, 3, 4, 5, 6, 7, 8]),   # 얼굴 층: 얼굴 높이로 팔을 뻗어
+            ('hold', 'hold', [0, 1, 2, 3, 4]),   # 쥔 주먹 속 주인공(머리만 내밈): 0 가만히, 1~4 버둥거려 주먹이 들썩인다
+        ],
+        lying={5, 6, 7}, lying_nape=(54, 10), blend={4: (3, 5)}),
+    # 왕눈이 거인 (보통 거인의 다른 모습): 작고 다부진 몸에 동그란 큰 눈. 새 기본 거인 그림을 그림체 참고로 그렸다.
+    # death2 = 무릎 꿇기 0·2 + 고꾸라짐(collapse) 0·1·2·3·5·8
+    'eyes': dict(
+        src='giant_eyes_src', out='giant_eyes', height=216.0, cell=256, foot=237,
+        head_box=(84, 20, 144, 58), nape_pt=(138, 62),
+        rows=[
+            ('walk',  'walk',   [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('grab',  'attack', [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('kneel', 'kneel',  [0, 2, 4, 8]),
+            ('death', 'death2', [0, 1, 2, 3, 4, 5, 6, 7]),
+            ('guard', 'guard',  [3, 4]),
+            ('run',   'run',    [1, 2, 3, 4, 5, 6, 7, 8]),
+        ],
+        lying={5, 6, 7}, lying_nape=(44, 17), blend={}),
+    # 여성형 거인 (보스, 8m): 키 큰 8등신, 짧은 금발 단발, 빨간 근육 결 피부. 원작을 베끼지 않고 특징만 가져와 그렸다.
+    # grab 은 돌려차기. 보스 공격 줄: kick 돌려차기, roar 포효, swing 주먹에 쥔 와이어로 병사를 빙빙 돌리며 걸음.
+    # death2 = 무릎 꿇기 6 + 고꾸라짐(collapse) 0·2·3·4·5·7·8
     'female': dict(
-        src='giant_female_src', out='giant_female', height=85.0,
-        head_box=(52, 20, 82, 46), nape_pt=(66, 41),
+        src='giant_female2_src', out='giant_female', height=252.0, cell=264, foot=254,   # 머리가 그림 맨 위까지 닿아 칸을 조금 키웠다
+        head_box=(101, 2, 143, 42), nape_pt=(133, 45),
         rows=[
-            ('walk',  'walk',   [0, 1, 2, 3, 4, 5, 6, 7]),
-            ('grab',  'attack', [0, 1, 2, 3, 4, 5, 6, 7]),
-            ('kneel', 'kneel',  [0, 1, 2]),                  # 뒤로 주저앉기 전까지만
-            ('death', 'death',  [0, 1, 2, 3, 4, 5, 6, 7]),
-            ('guard', 'guard',  [2, 3]),
-            ('run',   'run',    [0, 1, 2, 3, 4, 5, 6, 7]),
+            ('walk',  'walk',   [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('grab',  'kick',   [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('kneel', 'kneel',  [0, 3, 5, 8]),
+            ('death', 'death2', [0, 1, 2, 3, 4, 5, 6, 7]),
+            ('guard', 'guard',  [3, 4]),
+            ('run',   'run',    [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('kick',  'kick',   [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('roar',  'roar',   [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('swing', 'swingwalk', [3, 4, 5, 6, 7, 8]),   # 팔꿈치를 굽혀(바벨 든 자세) 주먹을 가슴 앞에 쥔 채 걷는다. 와이어와 매달린 병사는 게임에서 주먹을 중심으로 세로 원을 그리며 그린다
         ],
-        lying={5, 6, 7}, lying_nape=(-13, -10), lying_from='right', blend={4: (3, 5)}),
+        lying={5, 6, 7}, lying_nape=(46, 10), blend={4: (3, 5)}),
     # 짐승 거인 (돌 던지는 거인 보스): 털북숭이 유인원 몸, 긴 팔, 짧은 뿔
     'beast': dict(
         src='giant_beast_src', out='giant_beast_px', height=86.0,
@@ -139,13 +177,18 @@ def fold_legs(im, drop):
     return out
 
 
-def find_head(arr, tmpl):
-    """본 머리와 가장 비슷한 위치 (왼쪽 위 좌표)"""
+def find_head(arr, tmpl, near=None, r=90):
+    """본 머리와 가장 비슷한 위치 (왼쪽 위 좌표). near 를 주면 그 둘레 r 안에서만 찾는다 (큰 그림에서 빠르게)"""
     th, tw = tmpl.shape[:2]
     ta = tmpl[..., 3:] / 255.0
     best, pos = None, (0, 0)
-    for y in range(0, arr.shape[0] - th + 1):
-        for x in range(0, arr.shape[1] - tw + 1):
+    ys = range(0, arr.shape[0] - th + 1)
+    xs = range(0, arr.shape[1] - tw + 1)
+    if near is not None:
+        ys = range(max(0, near[1] - r), min(arr.shape[0] - th, near[1] + r) + 1)
+        xs = range(max(0, near[0] - r), min(arr.shape[1] - tw, near[0] + r) + 1)
+    for y in ys:
+        for x in xs:
             win = arr[y:y + th, x:x + tw]
             d = (np.abs(win[..., :3] - tmpl[..., :3]) * ta).sum() + np.abs(win[..., 3] - tmpl[..., 3]).sum()
             if best is None or d < best:
@@ -155,6 +198,9 @@ def find_head(arr, tmpl):
 
 def build(g):
     src, rows = g['src'], g['rows']
+    CELL = g.get('cell', CELL_DEFAULT)                 # 칸 크기 (그림 단위 = 픽셀). 256 원본은 256+ 칸
+    FOOT = g.get('foot', FOOT_DEFAULT)                 # 프레임 안 발바닥 높이
+    OY = CELL - BASE - FOOT
     x0, y0, x1, y1 = g['head_box']
     tmpl = np.asarray(frame(src, rows[0][1], rows[0][2][0]), dtype=float)[y0:y1, x0:x1]
     cols = max(len(p) for _, _, p in rows)
@@ -179,14 +225,17 @@ def build(g):
                 oy = CELL - BASE - bb[3]               # 모든 프레임의 그림 맨 아래를 발 기준선에
             else:
                 oy = OY + (FOOT - bb[3] if name in GROUND_ROWS else 0)
-            sheet.alpha_composite(im, (c * CELL + ox, r * CELL + oy))
+            # 자기 칸 밖으로 나간 부분은 잘라낸다 (아래·위 줄 칸에 걸치면 그 줄을 그릴 때 조각이 딸려 나온다)
+            cellim = Image.new('RGBA', (CELL, CELL), (0, 0, 0, 0))
+            cellim.paste(im, (ox, oy), im)          # 빈 칸에 붙이므로 그대로 옮겨진다. 칸 밖은 잘린다
+            sheet.alpha_composite(cellim, (c * CELL, r * CELL))
             if name == 'death' and i in g['lying'] and g.get('lying_from') == 'right':
                 # 머리가 오른쪽에 누운 그림: 그림 오른쪽 아래에서 잰다
                 nx, ny = bb[2] + g['lying_nape'][0], bb[3] + g['lying_nape'][1]
             elif name == 'death' and i in g['lying']:
                 nx, ny = bb[0] + g['lying_nape'][0], bb[1] + g['lying_nape'][1]
             else:
-                hx, hy = find_head(np.asarray(im, dtype=float), tmpl)
+                hx, hy = find_head(np.asarray(im, dtype=float), tmpl, (x0, y0) if CELL > 200 else None)
                 nx, ny = g['nape_pt'][0] + hx - x0, g['nape_pt'][1] + hy - y0
             # 칸 가운데에서 x, 발 기준선에서 위로 y (그림 단위)
             napes.append([float(nx + ox - CELL / 2), float(CELL - BASE - (ny + oy))])
