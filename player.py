@@ -1,5 +1,6 @@
 import json
 import math
+import random
 
 import camera
 import effect
@@ -85,7 +86,7 @@ class Ground:
         p = self.p
         was = p.curve_k
         back = target * p.curve_from > 0
-        k = was + (-dt if back else dt) / HERO_CURVE_TIME
+        k = was + (-dt if back else dt) / p.curve_time
         if int(k * 16) != int(was * 16):            # 발이 땅을 긁으며 바깥쪽으로 흙먼지가 튄다
             load = math.sin(math.pi * min(1.0, max(0.0, k)))
             effect.add(effect.Puff(p.x + p.curve_from * 8, p.y + 3, (205, 198, 184), 10 + 9 * load, 0.3,
@@ -136,11 +137,7 @@ class Ground:
             p.impact_t = HERO_IMPACT_TIME
             effect.add(effect.Puff(p.x, p.y + 3, (205, 198, 184), 18, 0.35, -p.face * 80, 12, 0.5))
             sound.sfx('land')
-        mx, _ = camera.to_world(*p.mouse)
-        dx = mx - p.x
-        target = 0.0
-        if abs(dx) > 4:              # 서 있지 않는다: 목표 바로 앞까지 천천히라도 달린다
-            target = math.copysign(max(HERO_JOG, min(RUN_MAX, abs(dx) * 2.0)), dx)
+        target = p.run_target(dt)
         if p.land_t > 0:             # 착지 충격을 받는 동안은 거의 못 나아간다
             p.land_t = max(0.0, p.land_t - dt)
             target *= 0.2
@@ -151,6 +148,7 @@ class Ground:
                 p.recover_t = HERO_CURVE_RECOVER   # 다시 속도를 붙인다
         elif p.curve_k <= 0 and abs(p.vx) >= HERO_CURVE_SPEED and target * p.vx < 0:
             p.curve_k, p.curve_v, p.curve_from = 1e-6, p.vx, 1 if p.vx > 0 else -1
+            p.curve_time = HERO_CURVE_TIME_NEAR if p.near_giant() else HERO_CURVE_TIME   # 싸우는 중엔 짧게 돈다
             sound.sfx('skid')
         if p.curve_k > 0:
             self.curve(dt, target)
@@ -258,8 +256,11 @@ class Air:
 
     def do(self, dt):
         p = self.p
-        mx, _ = camera.to_world(*p.mouse)
-        target = max(-260.0, min(260.0, (mx - p.x) * 1.5))
+        dx = p.steer_dx()
+        if p.steer is not None and abs(dx) <= STEER_DEAD:
+            target = p.vx                         # 마우스를 기준점에 그대로 두면 날던 그대로
+        else:
+            target = max(-260.0, min(260.0, dx * 1.5))
         if p.hit_t <= 0 and not p.dead:
             p.vx += max(-420 * dt, min(420 * dt, target - p.vx))
         p.vy = max(-HERO_FALL_MAX, p.vy - GRAVITY * (HERO_FALL_GRAVITY if p.vy < 0 else 1.0) * dt)
@@ -348,6 +349,16 @@ class Player:
         self.launching = False        # 와이어: 땅에서 웅크렸다 튀어 오르는 중인가
         self.hidden = False           # 시작 장면: 성문이 열리기 전에는 보이지 않는다
         self.auto_x = None            # 시작 장면: 마우스 대신 이 x 를 향해 걷는다
+        self.steer = None             # 좌우 이동의 기준점 (화면 좌표). 마지막으로 클릭한 곳. 없으면 주인공 위치
+        self.steer_t = 0.0            # 기준점 표시가 남은 시간
+        self.flip_t = 0.0             # 반대쪽으로 끌려 있은 시간 (STEER_HOLD 넘으면 꺾는다)
+        self.heading = None           # 가려는 방향 (+1 오른쪽). 꺾기로 정하면 바뀌고, 클릭하면 새로 정한다
+        self.curve_time = HERO_CURVE_TIME   # 이번 커브에 걸리는 시간
+        self.last_tree, self.last_tree_t = None, -99.0   # 마지막으로 와이어를 건 나무 (나무 x, 길 y)와 그때
+        self.held = None              # 나를 손에 쥔 거인 (붙잡힌 동안)
+        self.held_t = 0.0             # 붙잡힌 뒤 남은 시간 (0 이 되면 꽉 쥐여 피해)
+        self.mash = 0                 # 붙잡힌 동안 스페이스바를 누른 횟수
+        self.mash_t = 0.0             # 마지막으로 누른 뒤 흔들림 (그림)
 
         # 강화로 바뀌는 값
         self.max_hp = START_HP
@@ -398,13 +409,70 @@ class Player:
         self.gas = max(0.0, self.gas - amount * self.gas_cost)
 
     # ------------------------------------------------ 입력
+    def steer_dx(self):
+        """좌우 이동 입력: 마우스가 기준점보다 오른쪽이면 +, 왼쪽이면 - (멀수록 빠르다).
+        기준점은 마지막으로 클릭한 곳이라, 착지한 뒤 마우스를 조금만 옮겨도 방향을 바꾼다."""
+        if self.steer is None:                    # 아직 클릭하기 전: 주인공 위치가 기준
+            mx, _ = camera.to_world(*self.mouse)
+            return mx - self.x
+        return self.mouse[0] - self.steer[0]
+
+    def near_giant(self):
+        """벨 수 있는 거리의 STEER_NEAR 배 안에 살아 있는 거인이 있나 (거인 주위를 오가며 싸우는 중)"""
+        for g in play_mode.giants():
+            if g.alive() and abs(g.x - self.x) < (g.reach_x() + SLASH_REACH) * STEER_NEAR:
+                return True
+        return False
+
+    def run_target(self, dt):
+        """땅에서 달릴 목표 속도 (+ 오른쪽). 주인공은 서 있지 않는다.
+        기준점은 마우스를 STEER_FOLLOW 초 늦게 뒤따라오므로 dx 는 '최근에 마우스를 끈 방향과 크기'다.
+        - 가던 쪽으로 끌면 빨라지고, 마우스를 멈추면 그 속도를 유지한다 (최소 STEER_CRUISE).
+        - 반대쪽으로 STEER_FLIP 넘게, STEER_HOLD 초 넘게 끌어야 꺾는다 (휙 흔드는 떨림은 무시)."""
+        dx = self.steer_dx()
+        if self.steer is None:                    # 클릭 전: 마우스 바로 앞까지 달린다
+            if abs(dx) <= 4:
+                return 0.0
+            return math.copysign(max(HERO_JOG, min(RUN_MAX, abs(dx) * 2.0)), dx)
+        if self.heading is None:                  # 가려는 방향: 처음엔 지금 달리는 쪽
+            self.heading = (1 if self.vx > 0 else -1) if abs(self.vx) > 20 else self.face
+        going = self.heading
+        cruise = RUN_MAX * STEER_CRUISE
+        keep = max(cruise, min(RUN_MAX, abs(self.vx)) if self.vx * going > 0 else 0.0)   # 지금 속도 유지
+        near = self.near_giant()                  # 싸우는 중이면 문턱을 낮추고 버티지 않고 바로 꺾는다
+        flip, hold = (STEER_FLIP_NEAR, 0.0) if near else (STEER_FLIP, STEER_HOLD)
+        if dx * going < 0 and abs(dx) > flip:
+            self.flip_t += dt
+            if self.flip_t < hold:
+                return going * keep
+            self.heading = going = -going          # 반대쪽으로 충분히 끌었다: 꺾기로 정하고 끝까지 꺾는다
+            self.flip_t = 0.0
+            return going * max(cruise, min(RUN_MAX, (abs(dx) - STEER_DEAD) * 2.0))
+        self.flip_t = 0.0
+        if dx * going > STEER_DEAD:               # 가던 쪽으로 더 끌었다: 더 빨리
+            return going * min(RUN_MAX, max(keep, cruise + (abs(dx) - STEER_DEAD) * 2.0))
+        return going * keep
+
+    def recent_tree(self):
+        """WIRE_REPICK 초 안에 와이어를 건 나무 (그 나무는 건너뛰고 다음으로 가까운 나무에 건다)"""
+        if self.last_tree is not None and self.anim_t - self.last_tree_t < WIRE_REPICK:
+            return self.last_tree
+        return None
+
     def fire_wire(self, sx, sy):
+        # 클릭한 곳이 좌우 이동의 새 기준점 (마우스를 그대로 두면 보던 방향으로 계속 달린다)
+        self.steer = (sx, sy)
+        self.heading = None                    # 와이어로 날아간 뒤 착지한 쪽으로 다시 정한다
+        self.steer_t = STEER_MARK_TIME
         # 클릭하면 언제든 바로 와이어를 건다 (가스가 없어도, 회오리 베기 중이어도)
         cx, cy = self.center()
         wx, wy = camera.to_world(sx, sy)
-        target = map_data.find_anchor(cx, cy, wx, wy)
+        skip = self.recent_tree()
+        target = map_data.find_anchor(cx, cy, wx, wy, skip)
         if target is None:
             return
+        self.last_tree = map_data.anchor_tree(wx, wy, cx, cy, skip)   # 2초 안에 다시 고르면 다른 나무로
+        self.last_tree_t = self.anim_t
         self.use_gas(WIRE_COST)
         sound.sfx('wire')
         self.state_machine.handle_event(('WIRE', target))
@@ -499,8 +567,18 @@ class Player:
         self.cool['W'] = self.tornado_cd
         self.state_machine.handle_event(('TORNADO', best))
 
+    def push_away(self, src_x, speed):
+        """포효 같은 충격파에 밀려난다 (피해는 없다). 와이어도 풀린다"""
+        if self.dead or self.held:
+            return
+        d = 1 if self.x >= src_x else -1
+        self.hook, self.reeling = None, False
+        self.vx, self.vy = d * speed, 300.0
+        camera.shake(0.2)
+        self.state_machine.handle_event(('FALL', None))
+
     def hurt(self, src_x, n=1):
-        if self.invuln > 0:
+        if self.invuln > 0 or self.held:
             return
         dmg = n * HIT_DMG
         self.hp = max(0.0, self.hp - dmg)
@@ -516,6 +594,70 @@ class Player:
         self.face = -d                # 때린 쪽을 본 채 뒤로 넘어간다
         self.state_machine.handle_event(('FALL', None))
         effect.add(effect.PixelNumber(self.x, self.y + 50, f'-{int(dmg)}', (255, 110, 90), 21 + 4 * (n - 1)))
+        if self.hp <= 0:
+            self.die()
+
+    # ------------------------------------------------ 붙잡기 (금발 거인)
+    def grab_by(self, g):
+        """거인 손에 붙잡힌다. 붙잡을 수 없으면 False (무적, 쓰러짐, 이미 붙잡힘)"""
+        if self.invuln > 0 or self.dead or self.held:
+            return False
+        self.held, self.held_t, self.mash, self.mash_t = g, HOLD_TIME, 0, 0.0
+        self.hook, self.reeling = None, False
+        self.slash_t, self.slash_done, self.leaping = 0.0, True, False
+        self.curve_k, self.land_t, self.impact_t = 0.0, 0.0, 0.0
+        self.vx = self.vy = 0.0
+        camera.shake(0.2)
+        sound.sfx('player_hurt')
+        return True
+
+    def press_escape(self):
+        """붙잡힌 동안 스페이스바: 손을 비틀어 빠져나오려 한다"""
+        if not self.held:
+            return
+        self.mash += 1
+        self.mash_t = 0.12
+        self.held.jolt()                          # 버둥거리면 거인 손도 들썩인다
+        camera.shake(0.04)
+        if self.mash >= HOLD_PRESSES:
+            self.release(True)
+
+    def update_held(self, dt):
+        g = self.held
+        if not g.alive() or g.kneel_t > 0 or g.state != 'hold':
+            self.release(True)                   # 거인이 쓰러지거나 주저앉으면 손이 풀린다
+            return
+        self.held_t -= dt
+        self.mash_t = max(0.0, self.mash_t - dt)
+        hx, hy = g.hand_point()
+        self.x, self.y = hx, hy - 18             # 몸 가운데가 손에 오게
+        self.vx = self.vy = 0.0
+        self.face = -g.dir                       # 거인 얼굴을 본다
+        self.preview = None
+        if self.held_t <= 0:
+            self.release(False)
+
+    def release(self, escaped):
+        """손에서 풀려난다. escaped 면 스스로 빠져나와 앞으로 튀어 나가고,
+        아니면 꽉 쥐여 피해를 입고 내던져진다"""
+        g, self.held = self.held, None
+        g.end_hold()
+        d = g.dir                                # 거인 앞쪽으로 떨어져 나간다
+        self.invuln = HOLD_INVULN
+        if escaped:
+            self.vx, self.vy = d * 300.0, 420.0
+            effect.add(effect.FloatText(self.x, self.y + 50, '탈출!', (200, 235, 255), 18))
+        else:
+            dmg = self.max_hp * HOLD_DMG
+            self.hp = max(0.0, self.hp - dmg)
+            self.safe_t = 0.0
+            self.hit_t = 0.45
+            camera.shake(0.35)
+            sound.sfx('player_hurt')
+            self.vx, self.vy = d * 380.0, 260.0
+            self.face = -d
+            effect.add(effect.PixelNumber(self.x, self.y + 50, f'-{int(dmg)}', (255, 110, 90), 25))
+        self.state_machine.handle_event(('FALL', None))
         if self.hp <= 0:
             self.die()
 
@@ -537,6 +679,13 @@ class Player:
             self.cool[k] = max(0.0, self.cool[k] - dt)
         self.invuln = max(0.0, self.invuln - dt)
         self.hit_t = max(0.0, self.hit_t - dt)
+        if self.held:                             # 거인 손에 붙잡힌 동안은 움직이지 못한다
+            self.update_held(dt)
+            return
+        self.steer_t = max(0.0, self.steer_t - dt)
+        if self.steer is not None:                # 기준점이 마우스를 천천히 뒤따라온다
+            k = min(1.0, dt / STEER_FOLLOW)
+            self.steer = (self.steer[0] + (self.mouse[0] - self.steer[0]) * k, self.steer[1])
         if self.slash_t > 0:
             self.slash_t = max(0.0, self.slash_t - dt)
             if not self.slash_done and 1 - self.slash_t / self.slash_total >= self.slash_at:
@@ -557,7 +706,7 @@ class Player:
         self.preview = None
         cx, cy = self.center()
         wx, wy = camera.to_world(*self.mouse)
-        self.preview = map_data.find_anchor(cx, cy, wx, wy)
+        self.preview = map_data.find_anchor(cx, cy, wx, wy, self.recent_tree())
 
     # ------------------------------------------------ 그리기
     def update_turn(self, dt, was_face):
@@ -566,6 +715,21 @@ class Player:
         if self.face != was_face:
             on_ground = self.state_machine.cur_state is self.GROUND
             self.turn_t = HERO_TURN_TIME - self.turn_t if on_ground and not self.dead and self.curve_k <= 0 else 0.0
+
+    def draw_escape(self, sx, sy):
+        """붙잡혔을 때 발밑 (거인 얼굴과 겹치지 않게): 스페이스바 연타 안내, 누른 만큼 차는 막대, 남은 시간.
+        HUD 에서 맨 위에 그린다. 거인 몸과 겹치지 않게 거인 앞쪽으로 비켜 그린다"""
+        sx += self.held.dir * 70
+        y = max(46, sy - 30)                            # 화면 아래로 잘리지 않게
+        blink = 0.8 + 0.2 * math.sin(self.anim_t * 18)
+        render.rect(sx - 62, y - 30, sx + 62, y - 4, (20, 16, 14), 170)      # 밝은 배경에서도 읽히게
+        render.text('스페이스 연타!', sx, y - 16, 17, (255, 235, 170), 'center', alpha=blink)
+        w, h = 90, 9
+        k = min(1.0, self.mash / HOLD_PRESSES)
+        render.rect(sx - w / 2 - 2, y - 2, sx + w / 2 + 2, y + h + 2, (20, 16, 14), 220)
+        render.rect(sx - w / 2, y, sx - w / 2 + w * k, y + h, (130, 210, 255))
+        t = max(0.0, self.held_t / HOLD_TIME)          # 남은 시간: 줄어드는 빨간 줄
+        render.rect(sx - w / 2, y - 6, sx - w / 2 + w * t, y - 3, (235, 90, 70))
 
     def swing_frame(self):
         """칼 휘두르기 진행 칸. 앞쪽을 빠르게 넘겨 키를 누르자마자 칼이 나간다"""
@@ -595,6 +759,8 @@ class Player:
         st = self.state_machine.cur_state
         if self.dead:                     # 뒤로 넘어가는 모션 뒤 누운 자세 그대로
             return 'death', min(FRAMES['death'] - 1, int(self.death_t / DEATH_ANIM * FRAMES['death'])), 0.0
+        if self.held:                     # 손에 쥐여 버둥거린다 (누를 때마다 몸을 비튼다)
+            return 'hit', (1 if self.mash_t > 0 else 0) + int(self.anim_t * 8) % 2, 0.0
         if st is self.TORNADO:
             return 'spinE', loop('spinE', self.anim_t, 30), 0.0
         if self.hit_t > 0:
@@ -639,6 +805,8 @@ class Player:
     def draw(self):
         if self.hidden:
             return
+        if self.held:                     # 거인 주먹 속에 있다: 거인 그림(hold 줄)에 함께 그려져 있다
+            return
         cx, cy = self.center()
         # 와이어 줄
         if self.hook:
@@ -659,6 +827,13 @@ class Player:
             px, py = camera.to_screen(*self.preview)
             render.tint(self.ring, (255, 255, 255), 0.75)
             self.ring.composite_draw(self.anim_t * 1.5, '', px, py, 30, 30)
+            render.untint(self.ring)
+
+        # 좌우 이동 기준점: 클릭한 자리에 작은 고리가 잠깐 보였다가 사라진다
+        if self.steer and self.steer_t > 0:
+            k = self.steer_t / STEER_MARK_TIME
+            render.tint(self.ring, (255, 230, 160), 0.8 * k)
+            self.ring.draw(self.steer[0], self.steer[1], 14 + 8 * (1 - k), 14 + 8 * (1 - k))
             render.untint(self.ring)
 
         row, frame, rad = self.pick_frame()

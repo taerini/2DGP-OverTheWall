@@ -99,6 +99,8 @@ class Hud:
         render.pixel_bar(102, SCREEN_H - 72, WALL_SEGS, k, level_col(k, COL_WALL), u=2, seg_w=3, seg_h=2)
 
         self.draw_skills()
+        if p.held:                       # 거인 손에 붙잡힘: 머리 위에 연타 안내 (거인 그림에 가리지 않게 맨 위에)
+            p.draw_escape(*camera.to_screen(p.x, p.y))
 
         # 벽 경고
         if wall.hit_t < 0.6 and p.x > WALL_X + 1300:

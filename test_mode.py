@@ -1,10 +1,12 @@
 """테스트 창: 동작을 빠르게 확인하는 작은 무대.
 실행: python main.py test
 
-- 길 2층 (층마다 나무 2그루), 주인공 하나, 2m 거인 하나
-- 거인은 제자리에 서서 TEST_ATTACK_GAP 초마다 한 번 휘두른다. 쓰러지면 잠시 뒤 다시 나온다
+- 길 3층 (층마다 나무 2그루), 주인공 하나, 거인 하나 (처음엔 3m 금발 거인)
+- 거인은 무대 안을 걸어 다니며 주인공을 따라오고, TEST_ATTACK_GAP 초마다 한 번 휘두른다. 쓰러지면 잠시 뒤 다시 나온다
 - 주인공은 맞아도 체력이 줄지 않고, 회오리 베기(W)도 처음부터 쓸 수 있다
-조작은 본 게임과 같다: 클릭 와이어, Q 베기, W 회오리, R 거인 다시, ESC 나가기
+- T: 거인 공격 방식 바꾸기 (TEST_ATTACK_GAP 초마다 / 실제 게임처럼 다가가면 공격)
+- G: 거인 바꾸기 (2m 거인 / 3m 금발 거인: 휘두른 손에 맞으면 붙잡힌다, 스페이스바 연타로 탈출)
+조작은 본 게임과 같다: 클릭 와이어, Q 베기, W 회오리, R 거인 다시, T 공격 방식, G 거인 바꾸기, ESC 나가기
 """
 from pico2d import *
 
@@ -17,13 +19,15 @@ import render
 import sound
 import title_mode
 from config import *
-from giant import Giant, GRAB_TIME
+from giant import Giant
 
 TEST_X0 = 1200               # 무대 왼쪽 끝 (성벽이 보이지 않을 만큼 오른쪽)
 TEST_W = 1400                # 무대 폭: 주인공은 이 안에서만 움직인다
 TEST_LANE1 = (TEST_X0 + 250, TEST_X0 + 1050)            # 2층 길
+TEST_LANE2 = (TEST_X0 + 150, TEST_X0 + 1080)            # 3층 길 (금발 거인이 얼굴 높이에서 잡는 층)
 TEST_TREES = {0: (TEST_X0 + 300, TEST_X0 + 800),       # 층마다 나무 2그루
-              1: (TEST_X0 + 400, TEST_X0 + 900)}
+              1: (TEST_X0 + 400, TEST_X0 + 900),
+              2: (TEST_X0 + 250, TEST_X0 + 750)}
 TEST_GIANT_X = TEST_X0 + 1150
 TEST_GIANT_SIZE = 2
 TEST_ATTACK_GAP = 5.0        # 거인이 휘두르는 간격 (초)
@@ -31,19 +35,22 @@ TEST_RESPAWN = 2.5           # 거인이 쓰러진 뒤 다시 나오기까지 (�
 
 giant = None
 attack_t = TEST_ATTACK_GAP
+real = True                  # True 면 거인이 실제 게임처럼 스스로 공격한다 (T 로 바꾼다)
+grin = True                  # True 면 3m 금발 거인 (붙잡기). G 로 바꾼다
 respawn_t = 0.0
 
 
 def build_map():
-    """map_data 를 작은 2층 무대로 바꾼다 (나갈 때 map_data.build() 로 되돌린다)"""
-    map_data.lanes[:] = [[(0, MAP_W)], [TEST_LANE1]] + [[] for _ in range(FLOORS - 2)]
+    """map_data 를 작은 3층 무대로 바꾼다 (나갈 때 map_data.build() 로 되돌린다)"""
+    map_data.lanes[:] = [[(0, MAP_W)], [TEST_LANE1], [TEST_LANE2]] + [[] for _ in range(FLOORS - 3)]
     map_data.anchors[:] = [[(x, LANE_Y[i], 0) for x in TEST_TREES.get(i, ())] for i in range(FLOORS)]
 
 
 def spawn_giant():
     global giant, attack_t
-    giant = Giant('normal', TEST_GIANT_X, 0, TEST_GIANT_SIZE)
-    giant.start_swat = lambda warn: None      # 목 뒤 반격은 끈다: 휘두르기는 정해진 간격에만
+    giant = Giant('normal', TEST_GIANT_X, 0, 3 if grin else TEST_GIANT_SIZE)
+    if not real:
+        giant.start_swat = lambda warn: None  # 목 뒤 반격은 끈다: 휘두르기는 정해진 간격에만
     game_world.add_object(giant, LAYER_GIANT)
     attack_t = TEST_ATTACK_GAP
 
@@ -92,6 +99,21 @@ def handle_events():
                 if giant is not None and giant in play_mode.giants():
                     game_world.remove_object(giant)
                 spawn_giant()
+            elif p.held:
+                if event.key == SDLK_SPACE:
+                    p.press_escape()
+            elif event.key == SDLK_g:
+                global grin
+                grin = not grin
+                if giant is not None and giant in play_mode.giants():
+                    game_world.remove_object(giant)
+                spawn_giant()
+            elif event.key == SDLK_t:
+                global real
+                real = not real
+                if giant is not None and giant in play_mode.giants():
+                    game_world.remove_object(giant)
+                spawn_giant()
             elif event.key == SDLK_q:
                 p.slash()
             elif event.key == SDLK_w:
@@ -100,7 +122,8 @@ def handle_events():
             p.mouse = (event.x, SCREEN_H - 1 - event.y)
         elif event.type == SDL_MOUSEBUTTONDOWN and event.button == SDL_BUTTON_LEFT:
             p.mouse = (event.x, SCREEN_H - 1 - event.y)
-            p.fire_wire(*p.mouse)
+            if not p.held:
+                p.fire_wire(*p.mouse)
 
 
 def update_giant(dt):
@@ -115,23 +138,35 @@ def update_giant(dt):
         return
     p = play_mode.player
     giant.waiting = False
-    giant.x = TEST_GIANT_X                    # 제자리에 서 있는다
+    if real:
+        return                                # 실제 게임처럼: 다가가면 알아서 공격한다
     giant.grab_cd = giant.swat_cd = 99.0      # 스스로는 공격하지 않는다
+    if giant.state == 'hold':
+        return                                # 붙잡고 있는 동안은 그대로
     if giant.state == 'walk':
         giant.dir = 1 if p.x > giant.x else -1
     attack_t -= dt
     if attack_t <= 0:
         attack_t = TEST_ATTACK_GAP
         if giant.state == 'walk' and giant.kneel_t <= 0:
-            giant.state, giant.state_t = 'grab', GRAB_TIME
-            giant.grabbed = False
-            sound.sfx_at('giant_attack', giant.x)
+            giant.start_grab()
+
+
+def keep_in_stage(g):
+    """거인은 무대 안에서만 걷는다: 끝에 닿으면 돌아선다"""
+    lo, hi = TEST_X0 + 120, TEST_X0 + TEST_W - 60
+    if g.x < lo:
+        g.x, g.dir = lo, 1
+    elif g.x > hi:
+        g.x, g.dir = hi, -1
 
 
 def update():
     dt = game_framework.frame_time
+    play_mode.ripple.update(dt)
     p = play_mode.player
-    p.hp = p.max_hp                           # 테스트: 맞아도 쓰러지지 않는다
+    if not p.held and p.hit_t <= 0:
+        p.hp = p.max_hp                       # 테스트: 맞아도 쓰러지지 않는다 (붙잡기 피해는 잠깐 보인다)
     play_mode.flash_t = max(0.0, play_mode.flash_t - dt)
     if play_mode.hitstop > 0:
         play_mode.hitstop -= dt
@@ -140,7 +175,7 @@ def update():
     update_giant(dt)
     game_world.update(dt)
     if giant is not None and giant.state != 'dead':
-        giant.x = TEST_GIANT_X                # 걷거나 쫓아가도 제자리로
+        keep_in_stage(giant)
     play_mode.background.update(dt)
     play_mode.hud.update(dt)
     p.x = max(TEST_X0, min(TEST_X0 + TEST_W, p.x))
@@ -150,8 +185,10 @@ def update():
 def draw():
     clear_canvas()
     play_mode.render_scene()
-    render.text('테스트 창   클릭 와이어 · Q 베기 · W 회오리 · R 거인 다시 · ESC 나가기',
+    render.text('테스트 창   클릭 와이어 · Q 베기 · W 회오리 · R 거인 다시 · T 공격 방식 · G 거인 바꾸기 · ESC 나가기',
                 SCREEN_W // 2, SCREEN_H - 24, 14, (255, 255, 255), 'center')
-    if giant is not None and giant.state != 'dead':
+    if real:
+        render.text('공격 방식: 실제 게임 (다가가면 공격)', SCREEN_W // 2, SCREEN_H - 46, 14, (255, 210, 190), 'center')
+    elif giant is not None and giant.state != 'dead':
         render.text(f'거인 공격까지 {max(0.0, attack_t):.1f}초', SCREEN_W // 2, SCREEN_H - 46, 14, (255, 210, 190), 'center')
     update_canvas()

@@ -5,17 +5,18 @@ MAP_LEN = 36000              # 맵 전체 길이 (구간 수와 상관없이 같
 # 길 6줄 (윗면 y)
 FLOORS = 6
 TOP_FLOOR = FLOORS - 1
-LANE_BASE = 110              # 맨 아래 길 높이. 맨 위층 위 공간이 다른 층과 비슷하게 남도록 올렸다
-LANE_GAP = 100
+LANE_BASE = 27               # 맨 아래 길 높이: 바닥에 높이를 덜 쓰고 층 간격을 넓힌다
+LANE_GAP = 115               # 층 간격. 맨 위층 위도 이만큼 남는다 (27 + 115 × 6 = 717)
 LANE_Y = [LANE_BASE + LANE_GAP * i for i in range(FLOORS)]
-GROUND_FILL = (43, 22, 30)      # 맨 아래 땅 그림 밑을 채우는 색
-GIANT_NAPE_H = {2: 130, 3: 232}   # 작은 거인의 발에서 목덜미까지 높이 (목덜미가 크기-1 층 안에 오게)
-ANCHOR_H = 87               # 길에서 와이어 거는 점까지 높이 (가장 높게)
+GROUND_FILL = (40, 56, 40)      # 맨 아래 땅 그림 밑을 채우는 색 (땅 그림 맨 아래 짙은 풀색)
+GIANT_NAPE_H = {2: 150, 3: 267}   # 작은 거인의 발에서 목덜미까지 높이 (목덜미가 크기-1 층 안에 오게)
+BOSS_NAPE_H = {'smart': 505}      # 크기를 따로 정한 보스의 목덜미 높이. 여성형 거인(8m)은 목덜미가 5층 아래쪽에 온다
+ANCHOR_H = 101               # 길에서 와이어 거는 점까지 높이 (가장 높게)
 ANCHOR_LOW = 30              # 가장 낮게. 이 사이에서 클릭한 높이에 건다
 
 GRAVITY = 1500.0
 
-HERO_HEIGHT = 76              # 주인공이 서 있을 때 화면에서의 키 (px)
+HERO_HEIGHT = 61              # 주인공이 서 있을 때 화면에서의 키 (px)
 HERO_STRIDE = 150.0           # 달리기 그림 한 바퀴(두 걸음)에 나아가는 거리: 발 움직임이 실제 속도와 맞는다
 HERO_TURN_TIME = 0.3          # 느리게 달리다 방향을 바꿀 때 달리면서 앞모습을 지나 도는 시간 (초)
 HERO_JOG = 70.0               # 가장 느린 달리기 속도: 주인공은 서 있지 않고, 목표 바로 앞까지 천천히 달린다
@@ -45,10 +46,28 @@ HERO_WIRE_SLASH_HIT = 0.3     # 그중 칼을 내리치는 시점 (0~1). 앞쪽 
 HERO_WIRE_SLASH_DASH = 1.45   # 내리치는 순간 앞으로 튀어 나가는 속도 배율
 HERO_WIRE_WINDUP = 0.13       # 땅에서 와이어를 걸 때 웅크리는 시간 (이 동안 와이어가 날아간다)
 HERO_WIRE_SPRING = 0.11       # 웅크렸다 튀어 오르는 그림 시간
+WIRE_REPICK = 1.0             # 와이어를 건 나무는 이 시간(초) 안에 다시 고르면 건너뛰고 다음으로 가까운 나무에 건다
+# 붙잡기 (금발 거인만): 휘두른 손에 맞으면 손에 쥐인다. 스페이스바 연타로 빠져나온다
+HOLD_PRESSES = 10             # 빠져나오는 데 눌러야 하는 횟수
+HOLD_TIME = 2.0               # 이 시간(초) 안에 못 빠져나오면 꽉 쥐여 피해를 입는다 (초당 5번)
+HOLD_DMG = 0.2                # 그때 깎이는 체력: 최대 체력에 대한 비율
+HOLD_INVULN = 1.2             # 빠져나온 뒤 / 내던져진 뒤 무적 시간
+HOLD_CD = 4.0                 # 놓아준 뒤 다시 휘두르기까지 (초)
+HOLD_HAND = (0.28, 0.50)      # 손에 쥔 주인공 위치: 거인 앞쪽으로 키의 28%, 높이는 키의 50%
+STEER_MARK_TIME = 0.6         # 클릭한 기준점에 고리를 보여 주는 시간 (초)
+STEER_DEAD = 20               # 마우스가 기준점에서 이만큼(px) 안이면 보던 방향으로 계속 달린다
+STEER_CRUISE = 0.6            # 그때 달리는 속도: 최고 속도에 대한 비율
+STEER_FOLLOW = 0.5            # 기준점이 마우스를 뒤따라오는 시간 (초): 방향은 '최근에 마우스를 어느 쪽으로 끌었나'로 정해진다
+STEER_FLIP = 40               # 반대 방향으로 꺾으려면 이만큼(px) 넘게 끌어야 한다 (가던 방향 유지는 STEER_DEAD 면 된다)
+STEER_NEAR = 2.0              # 거인이 벨 수 있는 거리의 이 배 안에 있으면 '싸우는 중': 방향 전환을 빠르게
+STEER_FLIP_NEAR = 25          # 싸우는 중 반대로 꺾는 문턱 (px). 버티는 시간 없이 바로 꺾는다
+HERO_CURVE_TIME_NEAR = 0.3    # 싸우는 중 급회전 시간 (초): 큰 커브 대신 짧게 돈다
+STEER_HOLD = 0.1              # 반대쪽으로 이 시간(초) 넘게 끌려 있어야 꺾는다 (휙 흔들었다 돌아오는 떨림은 무시)
 HERO_FALL_GRAVITY = 1.4       # 떨어질 때 중력 배율 (묵직하게)
 HERO_FALL_MAX = 1200.0        # 떨어지는 최대 속도
 HERO_LAND_SPEED = 330.0       # 이 속도 이상으로 떨어지면 세게 착지한다
 
+MUTE = True                   # True 면 배경 음악과 효과음을 모두 끈다 (잠깐 끔. 다시 켜려면 False)
 BGM_VOLUME = 80               # 배경 음악 크기 (0~128)
 # 효과음 크기 (0~128). 여기 없는 소리는 default
 SFX_VOLUME = {'default': 100, 'slash': 80, 'wire': 35, 'giant_attack': 90, 'gate_open': 110, 'skid': 40, 'dash': 70, 'land': 95}
@@ -83,7 +102,7 @@ LAYER_BUILDING, LAYER_GIANT, LAYER_ALLY, LAYER_PLAYER, LAYER_PROJECTILE, LAYER_E
 ALL_ZONES = [
     dict(name='벽 밖 들판', bg=1, prop='pine', fx='dust', shafts=True,
          rim=(225, 232, 234), skin=(232, 222, 205), particle=(245, 245, 245), fog=(205, 214, 214),
-         gap=(430, 620), kind='erratic', boss='melon', boss_at=0.8,
+         gap=(430, 620), kind='erratic', boss='smart', boss_at=0.3,   # 개발 중: 여성형 거인을 일찍 보도록 (원래 boss='melon', boss_at=0.8)
          story='성문이 열렸다. 넓은 들판 너머, 거인들이 걸어온다'),
     dict(name='거목의 숲', bg=2, prop='bigtree', fx='firefly', shafts=True,
          rim=(170, 225, 140), skin=(176, 196, 168), particle=(200, 255, 120), fog=(80, 120, 92),

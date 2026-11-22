@@ -64,18 +64,32 @@ def floor_at(y):
     return f
 
 
-def find_anchor(px, py, cx, cy):
+def find_anchor(px, py, cx, cy, skip=None):
     """클릭한 높이(cy)가 속한 층의 나무 중, 클릭한 곳(cx)에서 가장 가까운 나무에 건다. 사거리는 없다.
     거는 높이는 클릭한 높이를 그 나무의 걸 수 있는 범위(길 위 ANCHOR_LOW ~ ANCHOR_H) 안으로 맞춘 곳.
-    주인공 바로 곁(30px 안)의 나무는 걸어도 움직이지 않으니 건너뛴다."""
+    주인공 바로 곁(30px 안)의 나무와, skip 으로 받은 나무 (나무 x, 길 y) 는 건너뛴다."""
     best = None
     for ax, ly, z in anchors[floor_at(cy)]:
         ay = max(ly + ANCHOR_LOW, min(ly + ANCHOR_H, cy))
         if math.hypot(ax - px, ay - py) < 30:
             continue
+        if skip is not None and abs(ax - skip[0]) < 1 and ly == skip[1]:
+            continue
         gap = abs(ax - cx)
         if best is None or gap < best[0]:
-            best = (gap, (ax, ay))
+            best = (gap, (ax, ay), (ax, ly))
+    return best[1] if best else None
+
+
+def anchor_tree(cx, cy, px, py, skip=None):
+    """find_anchor 가 고르는 나무 자체 (나무 x, 길 y)"""
+    best = None
+    for ax, ly, z in anchors[floor_at(cy)]:
+        ay = max(ly + ANCHOR_LOW, min(ly + ANCHOR_H, cy))
+        if math.hypot(ax - px, ay - py) < 30 or (skip is not None and abs(ax - skip[0]) < 1 and ly == skip[1]):
+            continue
+        if best is None or abs(ax - cx) < best[0]:
+            best = (abs(ax - cx), (ax, ly))
     return best[1] if best else None
 
 
