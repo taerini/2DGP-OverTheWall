@@ -4,7 +4,7 @@ import random
 import camera
 import game_world
 import render
-from config import LAYER_EFFECT
+from config import LAYER_EFFECT, SCREEN_H, SCREEN_W
 
 
 class Puff:
@@ -178,6 +178,36 @@ class Ring:
         render.untint(self.img)
 
 
+class PixelRing:
+    """픽셀 점으로 된 원이 넓게 퍼지며 흐려진다 (포효 충격파). 배경과 같은 픽셀 크기로 끊어 그린다"""
+
+    def __init__(self, x, y, r_max, life=1.2, delay=0.0, color=(235, 235, 232), u=4):
+        self.x, self.y, self.r_max, self.life, self.delay = x, y, r_max, life, delay
+        self.color, self.u = color, u
+        self.t = -delay
+
+    def update(self, dt):
+        self.t += dt
+        if self.t >= self.life:
+            game_world.remove_object(self)
+
+    def draw(self):
+        if self.t <= 0:
+            return
+        k = self.t / self.life
+        r = self.r_max * (1 - (1 - k) ** 3)              # 처음엔 빠르게, 끝에서 느리게 퍼진다
+        a = 230 * (1 - k) ** 1.5
+        cx, cy = camera.to_screen(self.x, self.y)
+        u = self.u
+        n = max(24, int(2 * math.pi * r / (u * 2.6)))
+        for i in range(n):
+            ang = 2 * math.pi * i / n
+            px, py = cx + math.cos(ang) * r, cy + math.sin(ang) * r
+            if -u < px < SCREEN_W + u and -u < py < SCREEN_H + u:
+                px, py = int(px // u) * u, int(py // u) * u    # 픽셀 격자에 맞춘다
+                render.rect(px, py, px + u, py + u, self.color, a)
+
+
 class Streak:
     """일섬: 목덜미를 가로지르는 긴 빛줄기. 순식간에 뻗고 가늘어지며 사라진다."""
 
@@ -208,9 +238,10 @@ class Streak:
 class BigArc:
     """목덜미를 벨 때의 큰 베기 궤적"""
 
-    def __init__(self, x, y, size, face, angle=0.0, life=0.26):
+    def __init__(self, x, y, size, face, angle=0.0, life=0.26, glow=(140, 210, 255)):
         self.img = render.image('arc_q.png')
         self.x, self.y, self.size, self.face, self.angle, self.life = x, y, size, face, angle, life
+        self.glow = glow                # 바깥 번짐 색 (거인 돌려차기는 붉게)
         self.t = 0.0
 
     def update(self, dt):
@@ -223,7 +254,7 @@ class BigArc:
         s = self.size * (0.75 + 0.45 * (1 - (1 - k) ** 3))
         sx, sy = camera.to_screen(self.x, self.y)
         flip = '' if self.face > 0 else 'h'
-        render.tint(self.img, (140, 210, 255), (1 - k) * 0.9)
+        render.tint(self.img, self.glow, (1 - k) * 0.9)
         self.img.composite_draw(self.angle * self.face, flip, sx, sy, s * 1.25, s * 1.25)
         render.tint(self.img, (255, 255, 255), 1 - k * k)
         self.img.composite_draw(self.angle * self.face, flip, sx, sy, s, s)

@@ -10,6 +10,7 @@ import game_world
 import map_data
 import render
 import result_mode
+import ripple
 import sound
 import title_mode
 import upgrade
@@ -305,6 +306,7 @@ def init():
     global player, wall, fortress, background, hud, cannons
     global kills, upgrades_taken, next_upgrade, upgrade_gap, pending_upgrades, play_time, end_t, hitstop, flash_t
     from player import Player
+    ripple.clear()
     from wall import Wall
     from fortress import Fortress
     from ui import Hud
@@ -346,9 +348,10 @@ def init():
     # 주인공이 가까이 올 때까지 제자리에서 기다리므로, 시작하면 첫 구간의 작은 거인부터 만난다
     # 첫 보스가 나오는 자리 앞쪽 거인은 첫 보스 전 몫(FIRST_BOSS_BUDGET)에서 꺼내 쓴다
     boss_x = ZONES[0].get('boss_at', 1.0) * ZONE_W
-    for x in (3000, 3600, 4300, 5000):
-        budget[2] -= 1
-        spawn('normal' if x < 3800 else ZONES[0]['kind'], x, k=2).waiting = True
+    # 개발 중: 3m 금발 거인(붙잡기)을 일찍 보도록 두 번째 자리에 세운다 (나중에 k=2 로 되돌린다)
+    for x, k in ((3000, 2), (3600, 3), (4300, 2), (5000, 2)):
+        budget[k] -= 1
+        spawn('normal' if x < 3800 else ZONES[0]['kind'], x, k=k).waiting = True
     # 그 뒤로는 PRESET_GAP 마다 하나씩, 요새 앞까지. 뒤로 갈수록 조금 더 빽빽하다
     x = 5400.0
     while x < FORTRESS_X - 1500:
@@ -398,6 +401,9 @@ def handle_events():
                 game_framework.change_mode(title_mode)
             elif player.dead:
                 pass                                   # 쓰러진 뒤에는 조작하지 않는다
+            elif player.held:
+                if event.key == SDLK_SPACE:            # 거인 손에 붙잡힘: 스페이스바 연타로 빠져나온다
+                    player.press_escape()
             elif event.key == SDLK_q:
                 player.slash()
             elif event.key == SDLK_w:
@@ -406,7 +412,7 @@ def handle_events():
             player.mouse = (event.x, SCREEN_H - 1 - event.y)
         elif event.type == SDL_MOUSEBUTTONDOWN and event.button == SDL_BUTTON_LEFT:
             player.mouse = (event.x, SCREEN_H - 1 - event.y)
-            if end_t is None and not player.dead:
+            if end_t is None and not player.dead and not player.held:
                 player.fire_wire(*player.mouse)
 
 
@@ -441,6 +447,7 @@ def update_intro(dt):
 def update():
     global play_time, end_t, pending_upgrades, upgrades_taken, hitstop, flash_t
     dt = game_framework.frame_time
+    ripple.update(dt)
     if in_intro():
         update_intro(dt)
         return
@@ -479,6 +486,9 @@ def update():
 
 
 def render_scene():
+    wave = ripple.active()             # 충격파가 퍼지는 중: 월드 그림을 받아 두었다가 일렁이게 그린다 (HUD 는 그대로)
+    if wave:
+        ripple.begin()
     background.draw_back()
     # 거인 몸은 길 뒤에, 약점 표시는 길 앞에 그린다
     for g in giants():
@@ -488,6 +498,8 @@ def render_scene():
     if in_intro():
         wall.draw()                     # 시작 장면: 성벽·성문을 주인공 위에 덮어, 벽 앞면 밖으로 나온 만큼만 보이게
     background.draw_front()
+    if wave:
+        ripple.end()
     if flash_t > 0:
         render.rect(0, 0, SCREEN_W, SCREEN_H, (255, 245, 235), 75 * flash_t / 0.12)
     if not in_intro():

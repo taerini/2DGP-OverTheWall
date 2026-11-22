@@ -197,7 +197,9 @@ class Levi(Ally):
     SIZE = SCALE * 2 / 3     # 작은 몸집
     SHEET = 'ally_hood_px.png'   # 후드를 깊게 눌러써 얼굴이 그늘에 가려진 작은 동료 (픽셀)
     CELL, DRAW_CELL, FRAMES, AIR_FRAME, PIXEL = 96, 72, 8, 0, False   # 주인공처럼 줄여 그려서 부드럽게
-    COOLDOWN = 1.6
+    COOLDOWN = 5.0           # 연속 베기를 마친 뒤 다음 공격까지 (주인공이 벨 틈을 남긴다)
+    COMBO = 2                # 한 번 덤빌 때 연속으로 베는 수
+    COMBO_GAP = 0.35         # 연속 베기 사이 간격
     POWER = 1.0
 
     def __init__(self, index):
@@ -205,6 +207,7 @@ class Levi(Ally):
         self.target = None
         self.mode = 'neck'
         self.cd = 1.0
+        self.combo_left = self.COMBO
 
     def update(self, dt):
         self.cd = max(0.0, self.cd - dt)
@@ -241,7 +244,12 @@ class Levi(Ally):
 
     def after_slash(self, g):
         effect.add(effect.Slash(self, 'Q', self.face, 60, 22))
-        self.cd = self.COOLDOWN
+        self.combo_left -= 1
+        if self.combo_left > 0:                  # 연속 베기: 곧바로 한 번 더
+            self.cd = self.COMBO_GAP
+        else:
+            self.cd = self.COOLDOWN
+            self.combo_left = self.COMBO
         self.slash_t = 0.26
         self.counter(g)
         self.pick_mode()
@@ -255,6 +263,7 @@ class Armin(Levi):
     SHEET = 'ally3.png'      # 노란 단발머리 + 초록 망토 (아직 예전 그림)
     CELL, DRAW_CELL, FRAMES, AIR_FRAME, PIXEL = 64, 64, 4, 1, False
     COOLDOWN = 2.2
+    COMBO = 1                # 아르민은 한 번씩
     POWER = 0.5
     FORT_DMG = 5.0
     FORT_CD = 2.0

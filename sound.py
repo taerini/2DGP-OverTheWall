@@ -3,7 +3,7 @@ from pico2d import load_music, load_wav
 from sdl2.sdlmixer import Mix_FadeInMusic, Mix_FadeOutMusic, Mix_PlayingMusic
 
 import camera
-from config import BGM_VOLUME, SFX_VOLUME
+from config import BGM_VOLUME, MUTE, SFX_VOLUME
 
 _music = {}          # 불러온 곡 (한 번만 불러온다)
 _now = None          # 지금 트는 곡 이름
@@ -12,6 +12,8 @@ _now = None          # 지금 트는 곡 이름
 def play_bgm(name, fade_ms=1500):
     """resource/bgm/<name>.mp3 를 계속 반복해서 튼다. 처음엔 fade_ms 동안 서서히 커진다"""
     global _now
+    if MUTE:
+        return
     if _now == name and Mix_PlayingMusic():
         return
     m = _music.get(name)
@@ -38,6 +40,8 @@ _wavs = {}
 
 def sfx(name, volume=None):
     """효과음을 한 번 튼다. 소리 장치가 없으면 조용히 넘어간다"""
+    if MUTE:
+        return
     w = _wavs.get(name)
     if w is None:
         w = load_wav(f'resource/sfx/{name}.wav')
