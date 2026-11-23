@@ -41,7 +41,7 @@ WALK_SPEED = 130.0
 RUN_MAX = 440.0
 GAS_MAX = 100.0
 START_HP = 100.0             # 처음 체력 (생명은 하나뿐). 게이지로 보이고 버티는 동안 천천히 다시 찬다
-HIT_DMG = 10.0               # 거인 공격 한 번(세기 1)에 깎이는 체력
+HIT_DMG = {1: 15.0, 2: 25.0, 3: 35.0}   # 거인 공격 세기별로 깎이는 체력: 작은 거인 7번, 큰 거인·보스 4번, 와이어 3번이면 쓰러진다
 REGEN = 1.5                  # 초당 다시 차는 체력
 REGEN_DELAY = 3.0            # 마지막으로 맞은 뒤 이만큼 지나야 차기 시작한다
 WIRE_COST = 6.0
@@ -580,7 +580,7 @@ class Player:
     def hurt(self, src_x, n=1):
         if self.invuln > 0 or self.held:
             return
-        dmg = n * HIT_DMG
+        dmg = HIT_DMG.get(n, 15.0 * n)
         self.hp = max(0.0, self.hp - dmg)
         self.safe_t = 0.0
         self.invuln = 1.0
@@ -630,7 +630,7 @@ class Player:
         self.held_t -= dt
         self.mash_t = max(0.0, self.mash_t - dt)
         hx, hy = g.hand_point()
-        self.x, self.y = hx, hy - 18             # 몸 가운데가 손에 오게
+        self.x, self.y = hx, hy - HOLD_HERO_DY   # 몸이 주먹 뒤에 오게: 머리는 위로, 다리는 아래로 삐져나온다
         self.vx = self.vy = 0.0
         self.face = -g.dir                       # 거인 얼굴을 본다
         self.preview = None
@@ -717,19 +717,33 @@ class Player:
             self.turn_t = HERO_TURN_TIME - self.turn_t if on_ground and not self.dead and self.curve_k <= 0 else 0.0
 
     def draw_escape(self, sx, sy):
-        """붙잡혔을 때 발밑 (거인 얼굴과 겹치지 않게): 스페이스바 연타 안내, 누른 만큼 차는 막대, 남은 시간.
-        HUD 에서 맨 위에 그린다. 거인 몸과 겹치지 않게 거인 앞쪽으로 비켜 그린다"""
-        sx += self.held.dir * 70
-        y = max(46, sy - 30)                            # 화면 아래로 잘리지 않게
-        blink = 0.8 + 0.2 * math.sin(self.anim_t * 18)
-        render.rect(sx - 62, y - 30, sx + 62, y - 4, (20, 16, 14), 170)      # 밝은 배경에서도 읽히게
-        render.text('스페이스 연타!', sx, y - 16, 17, (255, 235, 170), 'center', alpha=blink)
-        w, h = 90, 9
+        """붙잡혔을 때: 주인공 둘레에 연한 원이 깔리고, 스페이스바를 누를 때마다 주인공 자리에서
+        바깥으로 밝은 원이 넓어지며 채워진다. 다 채우면 빠져나온다. HUD 에서 맨 위에 그린다"""
+        cx, cy = sx, sy + 22                            # 거인 주먹 가운데
+        R = 78                                          # 원 반지름
         k = min(1.0, self.mash / HOLD_PRESSES)
-        render.rect(sx - w / 2 - 2, y - 2, sx + w / 2 + 2, y + h + 2, (20, 16, 14), 220)
-        render.rect(sx - w / 2, y, sx - w / 2 + w * k, y + h, (130, 210, 255))
-        t = max(0.0, self.held_t / HOLD_TIME)          # 남은 시간: 줄어드는 빨간 줄
-        render.rect(sx - w / 2, y - 6, sx - w / 2 + w * t, y - 3, (235, 90, 70))
+        self.esc_k = getattr(self, 'esc_k', 0.0)
+        self.esc_k += (k - self.esc_k) * 0.35            # 채워지는 원이 부드럽게 넓어진다
+        t = max(0.0, self.held_t / HOLD_TIME)
+        beat = 0.5 + 0.5 * math.sin(self.anim_t * (8 + 14 * (1 - t)))     # 시간이 없을수록 빨리 두근거린다
+
+        def disc(rad, col, a):
+            """픽셀 느낌의 꽉 찬 원 (2px 줄로 쌓는다)"""
+            for dy in range(-int(rad), int(rad) + 1, 2):
+                w = int(math.sqrt(max(0.0, rad * rad - dy * dy)))
+                render.rect(cx - w, cy + dy, cx + w, cy + dy + 2, col, a)
+
+        d = max(0.0, min(1.0, (0.6 - t) / 0.6))         # 위험: 남은 시간이 60% 아래로 내려가면 0 → 1
+        if d > 0.5:                                     # 거의 다 됐다: 원이 떨린다
+            cx += random.uniform(-2, 2) * d
+            cy += random.uniform(-2, 2) * d
+        base = (int(240 + (235 - 240) * d), int(244 + (70 - 244) * d), int(248 + (60 - 248) * d))
+        disc(R, base, 40 + 25 * beat + 45 * d * beat)   # 연한 원: 시간이 없을수록 붉게, 세게 두근거린다
+        if self.esc_k > 0.02:
+            rr = R * self.esc_k
+            disc(rr, (250, 252, 255), 80 if self.mash_t > 0 else 60)      # 안쪽에서 바깥으로 차는 원
+        blink = 0.7 + 0.3 * math.sin(self.anim_t * 18)
+        render.text('SPACE', cx, cy - R - 14, 13, (240, 240, 235), 'center', alpha=blink)
 
     def swing_frame(self):
         """칼 휘두르기 진행 칸. 앞쪽을 빠르게 넘겨 키를 누르자마자 칼이 나간다"""

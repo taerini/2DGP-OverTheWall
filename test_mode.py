@@ -25,9 +25,13 @@ TEST_X0 = 1200               # 무대 왼쪽 끝 (성벽이 보이지 않을 만
 TEST_W = 1400                # 무대 폭: 주인공은 이 안에서만 움직인다
 TEST_LANE1 = (TEST_X0 + 250, TEST_X0 + 1050)            # 2층 길
 TEST_LANE2 = (TEST_X0 + 150, TEST_X0 + 1080)            # 3층 길 (금발 거인이 얼굴 높이에서 잡는 층)
+TEST_LANE3 = (TEST_X0 + 300, TEST_X0 + 1000)            # 4층 길
+TEST_LANE4 = (TEST_X0 + 200, TEST_X0 + 900)             # 5층 길 (여성형 거인 목덜미 높이)
 TEST_TREES = {0: (TEST_X0 + 300, TEST_X0 + 800),       # 층마다 나무 2그루
               1: (TEST_X0 + 400, TEST_X0 + 900),
-              2: (TEST_X0 + 250, TEST_X0 + 750)}
+              2: (TEST_X0 + 250, TEST_X0 + 750),
+              3: (TEST_X0 + 350, TEST_X0 + 850),
+              4: (TEST_X0 + 250, TEST_X0 + 700)}
 TEST_GIANT_X = TEST_X0 + 1150
 TEST_GIANT_SIZE = 2
 TEST_ATTACK_GAP = 5.0        # 거인이 휘두르는 간격 (초)
@@ -36,19 +40,23 @@ TEST_RESPAWN = 2.5           # 거인이 쓰러진 뒤 다시 나오기까지 (�
 giant = None
 attack_t = TEST_ATTACK_GAP
 real = True                  # True 면 거인이 실제 게임처럼 스스로 공격한다 (T 로 바꾼다)
-grin = True                  # True 면 3m 금발 거인 (붙잡기). G 로 바꾼다
+# G 로 돌려 가며 바꾸는 거인: (종류, 크기 m, 이름)
+TEST_KINDS = [('grin', 5, '금발 거인 5m'), ('smart', 6, '여성형 거인 6m'), ('normal', 2, '기본 거인 2m'),
+              ('erratic', 3, '기행종 3m')]
+pick = 0
 respawn_t = 0.0
 
 
 def build_map():
     """map_data 를 작은 3층 무대로 바꾼다 (나갈 때 map_data.build() 로 되돌린다)"""
-    map_data.lanes[:] = [[(0, MAP_W)], [TEST_LANE1], [TEST_LANE2]] + [[] for _ in range(FLOORS - 3)]
+    map_data.lanes[:] = [[(0, MAP_W)], [TEST_LANE1], [TEST_LANE2], [TEST_LANE3], [TEST_LANE4]] + [[] for _ in range(FLOORS - 5)]
     map_data.anchors[:] = [[(x, LANE_Y[i], 0) for x in TEST_TREES.get(i, ())] for i in range(FLOORS)]
 
 
 def spawn_giant():
     global giant, attack_t
-    giant = Giant('normal', TEST_GIANT_X, 0, 3 if grin else TEST_GIANT_SIZE)
+    kind, k, _ = TEST_KINDS[pick]
+    giant = Giant(kind, TEST_GIANT_X, 0, k)
     if not real:
         giant.start_swat = lambda warn: None  # 목 뒤 반격은 끈다: 휘두르기는 정해진 간격에만
     game_world.add_object(giant, LAYER_GIANT)
@@ -103,8 +111,8 @@ def handle_events():
                 if event.key == SDLK_SPACE:
                     p.press_escape()
             elif event.key == SDLK_g:
-                global grin
-                grin = not grin
+                global pick
+                pick = (pick + 1) % len(TEST_KINDS)
                 if giant is not None and giant in play_mode.giants():
                     game_world.remove_object(giant)
                 spawn_giant()
@@ -186,9 +194,23 @@ def draw():
     clear_canvas()
     play_mode.render_scene()
     render.text('테스트 창   클릭 와이어 · Q 베기 · W 회오리 · R 거인 다시 · T 공격 방식 · G 거인 바꾸기 · ESC 나가기',
-                SCREEN_W // 2, SCREEN_H - 24, 14, (255, 255, 255), 'center')
+                SCREEN_W // 2, 70, 14, (255, 255, 255), 'center')
+    render.text(f'거인: {TEST_KINDS[pick][2]}  (G 로 바꾸기)', SCREEN_W // 2, 26, 14, (255, 235, 170), 'center')
     if real:
-        render.text('공격 방식: 실제 게임 (다가가면 공격)', SCREEN_W // 2, SCREEN_H - 46, 14, (255, 210, 190), 'center')
+        render.text('공격 방식: 실제 게임 (다가가면 공격)', SCREEN_W // 2, 48, 14, (255, 210, 190), 'center')
     elif giant is not None and giant.state != 'dead':
-        render.text(f'거인 공격까지 {max(0.0, attack_t):.1f}초', SCREEN_W // 2, SCREEN_H - 46, 14, (255, 210, 190), 'center')
+        render.text(f'거인 공격까지 {max(0.0, attack_t):.1f}초', SCREEN_W // 2, 48, 14, (255, 210, 190), 'center')
     update_canvas()
+
+
+
+if __name__ == '__main__':
+    # 이 파일을 바로 실행해도 (VS Code 실행 버튼 등) 테스트 창이 뜬다: python main.py test 와 같다
+    import os
+    import sys
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    open_canvas(SCREEN_W, SCREEN_H, sync=True)
+    hide_lattice()
+    render.setup()
+    game_framework.run(sys.modules[__name__])
+    close_canvas()

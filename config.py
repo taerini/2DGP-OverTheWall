@@ -9,8 +9,8 @@ LANE_BASE = 27               # 맨 아래 길 높이: 바닥에 높이를 덜 �
 LANE_GAP = 115               # 층 간격. 맨 위층 위도 이만큼 남는다 (27 + 115 × 6 = 717)
 LANE_Y = [LANE_BASE + LANE_GAP * i for i in range(FLOORS)]
 GROUND_FILL = (40, 56, 40)      # 맨 아래 땅 그림 밑을 채우는 색 (땅 그림 맨 아래 짙은 풀색)
-GIANT_NAPE_H = {2: 150, 3: 267}   # 작은 거인의 발에서 목덜미까지 높이 (목덜미가 크기-1 층 안에 오게)
-BOSS_NAPE_H = {'smart': 505}      # 크기를 따로 정한 보스의 목덜미 높이. 여성형 거인(8m)은 목덜미가 5층 아래쪽에 온다
+GIANT_NAPE_H = {2: 150, 3: 267}   # 크기(m)별 발에서 목덜미까지 높이: 기본·왕눈이 2m, 기행종 3m (1m 는 화면에서 약 100px)
+BOSS_NAPE_H = {'smart': 505, 'grin': 396}   # 키를 따로 정한 거인의 목덜미 높이. 여성형 거인(6m)은 5층 바로 위, 금발 거인(5m)은 4층 근처
 ANCHOR_H = 101               # 길에서 와이어 거는 점까지 높이 (가장 높게)
 ANCHOR_LOW = 30              # 가장 낮게. 이 사이에서 클릭한 높이에 건다
 
@@ -50,7 +50,8 @@ WIRE_REPICK = 1.0             # 와이어를 건 나무는 이 시간(초) 안�
 # 붙잡기 (금발 거인만): 휘두른 손에 맞으면 손에 쥐인다. 스페이스바 연타로 빠져나온다
 HOLD_PRESSES = 10             # 빠져나오는 데 눌러야 하는 횟수
 HOLD_TIME = 2.0               # 이 시간(초) 안에 못 빠져나오면 꽉 쥐여 피해를 입는다 (초당 5번)
-HOLD_DMG = 0.2                # 그때 깎이는 체력: 최대 체력에 대한 비율
+HOLD_HERO_DY = 25            # 잡혔을 때 주먹 가운데에서 주인공 발까지 아래로 (px). 풀려날 때 이 자리에서 떨어져 나온다
+HOLD_DMG = 0.25               # 그때 깎이는 체력: 최대 체력에 대한 비율
 HOLD_INVULN = 1.2             # 빠져나온 뒤 / 내던져진 뒤 무적 시간
 HOLD_CD = 4.0                 # 놓아준 뒤 다시 휘두르기까지 (초)
 HOLD_HAND = (0.28, 0.50)      # 손에 쥔 주인공 위치: 거인 앞쪽으로 키의 28%, 높이는 키의 50%
@@ -74,10 +75,14 @@ SFX_VOLUME = {'default': 100, 'slash': 80, 'wire': 35, 'giant_attack': 90, 'gate
 
 # 첫 보스(1구간 보스)를 쓰러뜨리기 전까지 나오는 일반 거인 수: {크기: 마리}. 다 나오면 보스를 잡을 때까지 더 안 나온다
 # (처음부터 길에 서 있는 거인 중 보스가 나오는 자리 앞쪽 것도 여기에 든다)
-FIRST_BOSS_BUDGET = {2: 25, 3: 2}
+FIRST_BOSS_BUDGET = {2: 26, 3: 5}    # 2m 기본·왕눈이, 3m 기행종 (가끔)
 # 크기별로 섞여 나오기 시작하는 때 (익숙해진 정도 0~1: 시작 → 남은 수만큼 다 섞임).
 # 익숙해진 정도 = 첫 보스 전에 쓰러뜨린 거인 수 / FIRST_BOSS_RAMP. 길에 서 있는 거인은 보스 자리까지 얼마나 먼가로 잰다
-FIRST_BOSS_UNLOCK = {2: (0.0, 0.0), 3: (0.6, 0.9)}
+FIRST_BOSS_UNLOCK = {2: (0.0, 0.0), 3: (0.0, 0.0)}
+ERRATIC_FROM = 0.35          # 기행종은 들판을 이만큼(비율) 들어간 뒤부터 나온다
+ERRATIC_RATE = 0.12          # 그 뒤로 길에 서 있는 거인 중 기행종 비율 (가끔)
+GIANT_LEAP_GAP = 320.0       # 거인이 길 끝에 오면 같은 층 다음 길이 이만큼 안에 있을 때 건너뛴다 (아니면 아래층으로 떨어진다)
+GIANT_LEAP_RATE = 0.9        # 건너뛸 수 있을 때 건너뛰는 확률 (나머지는 떨어져서 층이 섞인다)
 FIRST_BOSS_RAMP = 15
 
 # 시연용: n 번째 카드 고르기에 반드시 나오는 카드 (upgrade.UPGRADES 의 이름). 비우면 모두 무작위
@@ -98,15 +103,17 @@ LAYER_BUILDING, LAYER_GIANT, LAYER_ALLY, LAYER_PLAYER, LAYER_PROJECTILE, LAYER_E
 #   rim · skin · particle · fog: 림 라이트, 거인 피부, 입자, 안개 색
 #   gap: 와이어 지점 간격, kind: 처음부터 서 있는 거인 종류, boss: 처음 들어가면 요새에서 나오는 보스
 #   boss_at: 있으면 보스가 요새가 아니라, 주인공이 구간의 이 비율만큼 들어갔을 때 화면 오른쪽 바깥에서 나온다
-#   story: 처음 들어갈 때 띄우는 한 줄, rest: 쉬어 가는 구간 (가스가 빨리 찬다)
+#   story: 처음 들어갈 때 띄우는 한 줄, rest: 쉬어 가는 구간 (가스가 빨리 찬다), crowd: 거인 수 배율 (기본 1)
 ALL_ZONES = [
     dict(name='벽 밖 들판', bg=1, prop='pine', fx='dust', shafts=True,
          rim=(225, 232, 234), skin=(232, 222, 205), particle=(245, 245, 245), fog=(205, 214, 214),
-         gap=(430, 620), kind='erratic', boss='smart', boss_at=0.3,   # 개발 중: 여성형 거인을 일찍 보도록 (원래 boss='melon', boss_at=0.8)
+         gap=(430, 620), kind='normal', mid='grin', mid_at=0.8,   # 금발 거인(중견): 들판 후반에 한 번
          story='성문이 열렸다. 넓은 들판 너머, 거인들이 걸어온다'),
     dict(name='거목의 숲', bg=2, prop='bigtree', fx='firefly', shafts=True,
          rim=(170, 225, 140), skin=(176, 196, 168), particle=(200, 255, 120), fog=(80, 120, 92),
-         gap=(190, 290), kind='normal', boss='smart', story='건물만 한 나무 사이를 날아라. 영리한 거인이 뒤쫓는다'),
+         gap=(190, 290), kind='normal', boss='smart', boss_at=0.75,   # 여성형 거인: 숲 후반부에 나오는 보스
+         crowd=0.45,   # 거인 수 배율: 나무가 빽빽한 숲은 거인을 덜 낸다
+         story='건물만 한 나무 사이를 날아라. 영리한 거인이 뒤쫓는다'),
     dict(name='달밤의 고성', bg=3, prop='tower', fx='cold', moon=True,
          rim=(150, 182, 255), skin=(170, 180, 214), particle=(190, 210, 255), fog=(80, 96, 140),
          gap=(290, 400), kind='climber', story='무너진 성에 갇혔다. 성벽을 타고 거인이 오른다'),
