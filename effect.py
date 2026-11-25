@@ -178,6 +178,204 @@ class Ring:
         render.untint(self.img)
 
 
+class Lightning:
+    """거인화 번개: 하늘에서 땅(x, y)까지 가늘고 들쭉날쭉한 줄기. 가운데는 하얗게, 둘레는 금빛으로 부드럽게 번진다.
+    깜빡이며 모양이 조금씩 바뀐다. 어둡게 누른 화면 위에 그려야 돋보인다 (titan.draw_overlay)"""
+
+    def __init__(self, x, y, life=1.4, strands=1, thick=1.0, delay=0.0, branches=5):
+        self.x, self.y = x, y
+        self.life, self.strands, self.thick, self.branches = life, strands, thick, branches
+        self.t = -delay                    # delay 뒤에 내리꽂힌다
+        self.redraw_t = 0.0
+        self.glow = render.image('puff.png')
+        self.make()
+
+    def make(self):
+        top = self.y + SCREEN_H + 120
+        self.paths = []
+        for s in range(self.strands):
+            pts, y, x = [], top, self.x + random.uniform(-8, 8)
+            while y > self.y:
+                pts.append((x, y))
+                y -= random.uniform(14, 30)
+                x = self.x + (x - self.x) * 0.55 + random.uniform(-16, 16) * (1 + 0.6 * s)
+            pts.append((self.x + random.uniform(-4, 4), self.y))
+            self.paths.append((pts, 1.0 if s == 0 else 0.55))
+            for _ in range(self.branches if s == 0 else self.branches // 2):   # 곁가지
+                k = random.randrange(2, len(pts) - 3)
+                bx, by = pts[k]
+                br, d = [(bx, by)], random.choice((-1, 1))
+                for _ in range(random.randint(2, 5)):
+                    bx += d * random.uniform(8, 26)
+                    by -= random.uniform(10, 28)
+                    br.append((bx, by))
+                self.paths.append((br, 0.4))
+
+    def update(self, dt):
+        self.t += dt
+        self.redraw_t -= dt
+        if self.redraw_t <= 0:            # 깜빡이며 모양이 조금씩 바뀐다
+            self.redraw_t = 0.07
+            self.make()
+        return self.t < self.life
+
+    def draw(self):
+        if self.t < 0:
+            return
+        k = self.t / self.life
+        a = (1 - k) ** 0.6 * (0.75 + 0.25 * random.random())
+        sx, sy = camera.to_screen(self.x, self.y)
+        th = self.thick
+        main = [camera.to_screen(px, py) for px, py in self.paths[0][0]]
+        # 줄기를 따라 부드러운 금빛 번짐
+        for i, (px, py) in enumerate(main[::2]):
+            render.tint(self.glow, (255, 220, 120), a * 0.28)
+            self.glow.draw(px, py, 150 * th, 150 * th)
+        for r, aa in ((480, 0.3), (260, 0.5), (130, 0.85)):     # 땅에 닿은 자리의 빛
+            render.tint(self.glow, (255, 236, 170), a * aa)
+            self.glow.draw(sx, sy + r * 0.12, r * th, r * 0.6 * th)
+        render.untint(self.glow)
+        # 굵은 줄기: 하얀 심(3px) 바깥으로 노란빛·주황빛 테두리 (줄기 너비 약 11px). 곁가지는 가늘게
+        main_band = [(o, (255, 255, 248), 1.0) for o in (-1, 0, 1)] +                     [(o, (255, 238, 170), 0.85) for o in (-3, -2, 2, 3)] +                     [(o, (255, 196, 90), 0.4) for o in (-5, -4, 4, 5)]
+        side_band = [(o, (255, 250, 225), 1.0) for o in (0, 1)] + [(o, (255, 210, 110), 0.5) for o in (-1, 2)]
+        for pts, w in self.paths:
+            sp = [camera.to_screen(px, py) for px, py in pts]
+            band = main_band if w >= 1 else side_band
+            for (x1, y1), (x2, y2) in zip(sp, sp[1:]):
+                for o, col, aa in band:
+                    render.line(x1 + o, y1, x2 + o, y2, col, 255 * a * aa * (1 if w >= 1 else 0.8))
+
+
+def thick_bolt(points, width, col, core, a):
+    """굵고 뭉툭한 번개 한 줄기: 바깥 노란빛 → 안쪽 흰 심 (width 는 바깥 두께 px)"""
+    sp = [camera.to_screen(px, py) for px, py in points]
+    for (x1, y1), (x2, y2) in zip(sp, sp[1:]):
+        for o in range(-width, width + 1):
+            inner = abs(o) <= max(1, width // 3)
+            render.line(x1 + o, y1, x2 + o, y2, core if inner else col, a * (1.0 if inner else 0.7))
+
+
+def jag(x, y, ang, length, step=(12, 24), wobble=0.5):
+    pts, d = [(x, y)], 0.0
+    while d < length:
+        st = random.uniform(*step)
+        d += st
+        a = ang + random.uniform(-wobble, wobble)
+        x += math.cos(a) * st
+        y += math.sin(a) * st
+        pts.append((x, y))
+    return pts
+
+
+class RisingBolt:
+    """거인화 번개: 주인공 자리에서 하늘 끝까지 솟구치는 번개 줄기 (수직과 사선을 섞는다)와,
+    번개 맞은 사람처럼 주인공 둘레를 넓게 감싸는 굵고 뭉툭한 번개 덩어리.
+    깜빡일 때마다 모양이 바뀐다. 어둡게 누른 화면 위에 그린다 (titan.draw_overlay)"""
+
+    def __init__(self, x, y, life=1.8, delay=0.0):
+        self.x, self.y = x, y
+        self.cy = y + 150
+        self.life = life
+        self.t = -delay
+        self.redraw_t = 0.0
+        self.glow = render.image('puff.png')
+        self.make()
+
+    def make(self):
+        top = self.y + SCREEN_H + 200
+        self.rise = []                                         # 하늘 끝까지 솟는 줄기들
+        for ang in (90, 90 + random.uniform(10, 22), 90 - random.uniform(10, 22), 90 + random.uniform(25, 38),
+                    90 - random.uniform(25, 38)):
+            a = math.radians(ang)
+            length = (top - self.cy) / max(0.35, math.sin(a))
+            pts = jag(self.x + random.uniform(-20, 20), self.cy, a, length, (16, 30), 0.45)
+            self.rise.append((pts, 1.0 if ang == 90 else 0.7))
+            for _ in range(3):                                 # 곁가지
+                k = random.randrange(2, len(pts) - 2)
+                bx, by = pts[k]
+                self.rise.append((jag(bx, by, a + random.choice((-1, 1)) * random.uniform(0.4, 0.9),
+                                      random.uniform(60, 180), (10, 20), 0.6), 0.4))
+        self.aura = []                                         # 주인공 둘레의 뭉툭한 번개 덩어리
+        for _ in range(7):
+            a = random.uniform(0, 2 * math.pi)
+            r = random.uniform(40, 150)
+            x, y = self.x + math.cos(a) * r * 0.6, self.cy - 60 + math.sin(a) * r
+            self.aura.append(jag(x, y, a + random.uniform(-1.2, 1.2), random.uniform(60, 150), (10, 22), 0.9))
+
+    def update(self, dt):
+        self.t += dt
+        self.redraw_t -= dt
+        if self.redraw_t <= 0:            # 깜빡이며 모양이 바뀐다
+            self.redraw_t = 0.06
+            self.make()
+        return self.t < self.life
+
+    def draw(self):
+        if self.t < 0:
+            return
+        k = self.t / self.life
+        a = (1 - k) ** 0.6 * (0.8 + 0.2 * random.random())
+        cx, cy = camera.to_screen(self.x, self.cy - 50)
+        for r, col, aa in ((560, (230, 190, 50), 0.4), (340, (255, 205, 70), 0.6),
+                           (200, (255, 226, 120), 0.85), (100, (255, 248, 210), 1.0)):
+            render.tint(self.glow, col, a * aa)
+            self.glow.draw(cx, cy, r, r * 1.1)
+        render.untint(self.glow)
+        for pts, w in self.rise:
+            thick_bolt(pts, 3 if w >= 1 else (2 if w > 0.5 else 1), (255, 214, 100), (255, 255, 240), 255 * a * min(1.0, 0.4 + w))
+        for pts in self.aura:
+            thick_bolt(pts, 5, (255, 205, 80), (255, 252, 225), 255 * a)
+
+
+class Aura:
+    """기 모으기: 번개 맞은 사람처럼 주인공 둘레를 넓게 감싸는 굵고 뭉툭한 번개 (한 장면만 잠깐)"""
+
+    def __init__(self, x, y, size, life=0.09):
+        self.life, self.t = life, 0.0
+        self.paths = []
+        for _ in range(4):
+            a = random.uniform(0, 2 * math.pi)
+            r = random.uniform(10, size)
+            self.paths.append(jag(x + math.cos(a) * r * 0.7, y + math.sin(a) * r, a + random.uniform(-1.2, 1.2),
+                                  random.uniform(size * 0.5, size * 1.1), (6, 14), 1.0))
+
+    def update(self, dt):
+        self.t += dt
+        if self.t >= self.life:
+            game_world.remove_object(self)
+
+    def draw(self):
+        a = 255 * (1 - self.t / self.life)
+        for pts in self.paths:
+            thick_bolt(pts, 3, (255, 205, 80), (255, 252, 225), a)
+
+
+class SparkArc:
+    """몸 둘레에 튀는 작은 번개 (거인화 기 모으기)"""
+
+    def __init__(self, x, y, r, life=0.14):
+        self.life, self.t = life, 0.0
+        a = random.uniform(0, 2 * math.pi)
+        pts, d = [(x, y)], 0.0
+        while d < r:
+            d += random.uniform(6, 12)
+            a += random.uniform(-0.7, 0.7)
+            pts.append((x + math.cos(a) * d, y + math.sin(a) * d))
+        self.pts = pts
+
+    def update(self, dt):
+        self.t += dt
+        if self.t >= self.life:
+            game_world.remove_object(self)
+
+    def draw(self):
+        a = 255 * (1 - self.t / self.life)
+        sp = [camera.to_screen(px, py) for px, py in self.pts]
+        for (x1, y1), (x2, y2) in zip(sp, sp[1:]):
+            render.line(x1, y1, x2, y2, (255, 250, 220), a)
+            render.line(x1 + 1, y1, x2 + 1, y2, (255, 210, 110), a * 0.6)
+
+
 class PixelRing:
     """픽셀 점으로 된 원이 넓게 퍼지며 흐려진다 (포효 충격파). 배경과 같은 픽셀 크기로 끊어 그린다"""
 

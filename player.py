@@ -8,6 +8,7 @@ import map_data
 import play_mode
 import render
 import sound
+import titan as titan_mod
 from config import *
 from giant import floor_of
 from state_machine import StateMachine, wire_fire, arrive, fall, land, tornado
@@ -374,7 +375,12 @@ class Player:
         self.has_tornado = False
         self.tornado_cd = TORNADO_CD
 
-        self.cool = {'Q': 0.0, 'W': 0.0}
+        self.cool = {'Q': 0.0, 'W': 0.0, 'E': 0.0}
+        self.has_titan = False        # 거인화 스킬 (강화 카드)
+        self.titan_phase = None       # 거인화 단계: None / 'bite' 손을 깨무는 중 / 'titan' 거인
+        self.titan_t = 0.0            # 이번 단계에서 지난 시간
+        self.titan = None             # 거인이 된 동안의 거인 (titan.Titan)
+        self.titan_wait = False       # 땅(1층)이 아닌 곳에서 E 를 눌렀다: 땅에 내려서면 거인화한다
         self.invuln, self.hit_t = 0.0, 0.0
 
         self.GROUND = Ground(self)
@@ -394,6 +400,10 @@ class Player:
     # ------------------------------------------------ 공용
     def center(self):
         return self.x, self.y + 18
+
+    def on_ground_floor(self):
+        """맨 아래 땅(1층)에 서 있나"""
+        return self.state_machine.cur_state is self.GROUND and self.floor() == 0
 
     def floor(self):
         """지금 몇 층 높이에 있는가 (0부터)"""
@@ -460,6 +470,8 @@ class Player:
         return None
 
     def fire_wire(self, sx, sy):
+        if self.titan_phase:                   # 거인화 중에는 와이어를 쓰지 않는다 (마우스 쪽으로 걷는다)
+            return
         # 클릭한 곳이 좌우 이동의 새 기준점 (마우스를 그대로 두면 보던 방향으로 계속 달린다)
         self.steer = (sx, sy)
         self.heading = None                    # 와이어로 날아간 뒤 착지한 쪽으로 다시 정한다
@@ -479,6 +491,10 @@ class Player:
 
     def slash(self):
         """Q: 달리거나 날아가는 그대로 칼을 휘두른다. 지금 있는 층에 따라 목덜미 또는 몸통에 맞는다."""
+        if self.titan_phase:              # 거인화 중: Q 는 주먹
+            if self.titan:
+                self.titan.attack('punch')
+            return
         if self.cool['Q'] > 0 or self.state_machine.cur_state is self.TORNADO:
             return
         self.cool['Q'] = Q_COOLDOWN
@@ -550,6 +566,10 @@ class Player:
 
     def tornado(self):
         """W: 거인 발목 앞(같은 줄 땅 위)에 있을 때만, 그 거인의 목 높이까지 회오리처럼 솟아올라 목덜미를 벤다."""
+        if self.titan_phase:              # 거인화 중: W 는 발차기
+            if self.titan:
+                self.titan.attack('kick')
+            return
         if not self.has_tornado or self.cool['W'] > 0 or self.state_machine.cur_state is self.TORNADO:
             return
         if self.lane is None:            # 공중·와이어 중에는 못 쓴다
@@ -569,7 +589,7 @@ class Player:
 
     def push_away(self, src_x, speed):
         """포효 같은 충격파에 밀려난다 (피해는 없다). 와이어도 풀린다"""
-        if self.dead or self.held:
+        if self.dead or self.held or self.titan_phase:
             return
         d = 1 if self.x >= src_x else -1
         self.hook, self.reeling = None, False
@@ -598,11 +618,60 @@ class Player:
             self.die()
 
     # ------------------------------------------------ 붙잡기 (금발 거인)
+    # ------------------------------------------------ 거인화 (E)
+    def try_titan(self):
+        """E: 손을 깨물어 거인이 된다 (카드로 얻은 뒤, 다시 쓰기까지 기다려야 한다)"""
+        if not self.has_titan or self.cool['E'] > 0 or self.titan_phase or self.dead or self.held:
+            return
+        if not self.on_ground_floor():                       # 거인화는 땅(1층)에서만: 내려서면 바로 한다
+            if not self.titan_wait:
+                effect.add(effect.FloatText(self.x, self.y + 60, '땅에 내려서면 거인화', (255, 225, 140), 15))
+            self.titan_wait = True
+            return
+        self.titan_wait = False
+        self.titan_phase, self.titan_t = 'bite', 0.0
+        self.hook, self.reeling = None, False
+        self.slash_t, self.leaping, self.curve_k = 0.0, False, 0.0
+        self.vx = self.vy = 0.0
+        self.invuln = 99.0
+
+    def update_titan(self, dt):
+        self.titan_t += dt
+        if self.titan_phase == 'bite':
+            if self.titan_t >= titan_mod.BITE_TIME:            # 깨물었다: 눈에서 빛이 나고 기를 모은다
+                self.titan_phase, self.titan_t = 'charge', 0.0
+            return
+        if self.titan_phase == 'charge':
+            titan_mod.charge(self, self.titan_t, dt)
+            if self.titan_t >= titan_mod.CHARGE_TIME:          # 번개 기둥이 내리꽂히며 거인이 된다
+                gy = float(LANE_Y[0])
+                titan_mod.transform_fx(self.x, gy)
+                self.titan = titan_mod.Titan(self.x, self.face)
+                self.titan_phase, self.titan_t = 'titan', 0.0
+            return
+        t = self.titan
+        wx, _ = camera.to_world(*self.mouse)
+        t.update(dt, wx)
+        self.x, self.y = t.x, t.y                              # 카메라와 거인들은 거인 자리를 본다
+        self.face = t.face
+        self.preview = None
+        self.invuln = 99.0
+        if t.left <= 0:                                        # 풀린다: 김을 뿜고 목덜미 높이에서 떨어져 나온다
+            titan_mod.release_fx(t)
+            nx, ny = t.nape()
+            self.titan, self.titan_phase = None, None
+            self.x, self.y = nx, ny
+            self.vx, self.vy = -t.face * 120.0, 200.0
+            self.invuln = 1.5
+            self.cool['E'] = titan_mod.TITAN_CD
+            self.state_machine.handle_event(('FALL', None))
+
     def grab_by(self, g):
         """거인 손에 붙잡힌다. 붙잡을 수 없으면 False (무적, 쓰러짐, 이미 붙잡힘)"""
-        if self.invuln > 0 or self.dead or self.held:
+        if self.invuln > 0 or self.dead or self.held or self.titan_phase:
             return False
         self.held, self.held_t, self.mash, self.mash_t = g, HOLD_TIME, 0, 0.0
+        self.esc_k = 0.0
         self.hook, self.reeling = None, False
         self.slash_t, self.slash_done, self.leaping = 0.0, True, False
         self.curve_k, self.land_t, self.impact_t = 0.0, 0.0, 0.0
@@ -679,9 +748,17 @@ class Player:
             self.cool[k] = max(0.0, self.cool[k] - dt)
         self.invuln = max(0.0, self.invuln - dt)
         self.hit_t = max(0.0, self.hit_t - dt)
+        if self.titan_phase:                      # 거인화: 손을 깨물거나 거인으로 싸우는 중
+            self.update_titan(dt)
+            return
         if self.held:                             # 거인 손에 붙잡힌 동안은 움직이지 못한다
+            self.titan_wait = False
             self.update_held(dt)
             return
+        if self.titan_wait and self.on_ground_floor():       # 미뤄 둔 거인화: 땅에 내려서면 바로
+            self.try_titan()
+            if self.titan_phase:
+                return
         self.steer_t = max(0.0, self.steer_t - dt)
         if self.steer is not None:                # 기준점이 마우스를 천천히 뒤따라온다
             k = min(1.0, dt / STEER_FOLLOW)
@@ -821,6 +898,14 @@ class Player:
             return
         if self.held:                     # 거인 주먹 속에 있다: 거인 그림(hold 줄)에 함께 그려져 있다
             return
+        if self.titan_phase == 'bite':
+            titan_mod.draw_bite(self, self.titan_t)
+            return
+        if self.titan_phase == 'charge':
+            titan_mod.draw_charge(self, self.titan_t)
+            return
+        if self.titan_phase:              # 거인은 거인 몸과 함께 길 뒤에 그린다 (play_mode.render_scene)
+            return
         cx, cy = self.center()
         # 와이어 줄
         if self.hook:
@@ -850,6 +935,12 @@ class Player:
             self.ring.draw(self.steer[0], self.steer[1], 14 + 8 * (1 - k), 14 + 8 * (1 - k))
             render.untint(self.ring)
 
+        self.draw_sprite()
+
+        # 생명·가스는 왼쪽 위 HUD 에만 보인다 (머리 위 막대는 없앴다)
+
+    def draw_sprite(self):
+        """주인공 그림만 그린다. 거인 손에 잡혔을 때는 거인이 제 몸보다 먼저 불러 주먹 뒤에 그린다"""
         row, frame, rad = self.pick_frame()
         sx, sy = camera.to_screen(self.x, self.y)
         alpha = 0.35 if self.invuln > 0 and not self.dead and int(self.invuln * 12) % 2 else 1.0
@@ -874,5 +965,3 @@ class Player:
         self.image.clip_composite_draw(frame * CELL, (len(ROWS) - 1 - ROWS.index(row)) * CELL, CELL, CELL,
                                        angle, flip, px, py, size, size)
         self.image.opacify(1.0)
-
-        # 생명·가스는 왼쪽 위 HUD 에만 보인다 (머리 위 막대는 없앴다)

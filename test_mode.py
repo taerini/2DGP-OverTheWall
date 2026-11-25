@@ -75,6 +75,7 @@ def init():
     p.x, p.y, p.lane = TEST_X0 + 150.0, float(LANE_Y[0]), 0
     p.hidden, p.auto_x = False, None
     p.has_tornado = True
+    p.has_titan = True                        # 거인화(E)도 처음부터 쓸 수 있다
     p.mouse = camera.to_screen(p.x + 60, LANE_Y[1])
     camera.reset(p.x)
     respawn_t = 0.0
@@ -126,6 +127,8 @@ def handle_events():
                 p.slash()
             elif event.key == SDLK_w:
                 p.tornado()
+            elif event.key == SDLK_e:
+                p.try_titan()
         elif event.type == SDL_MOUSEMOTION:
             p.mouse = (event.x, SCREEN_H - 1 - event.y)
         elif event.type == SDL_MOUSEBUTTONDOWN and event.button == SDL_BUTTON_LEFT:
@@ -172,6 +175,7 @@ def keep_in_stage(g):
 def update():
     dt = game_framework.frame_time
     play_mode.ripple.update(dt)
+    play_mode.titan_mod.update_overlay(dt)
     p = play_mode.player
     if not p.held and p.hit_t <= 0:
         p.hp = p.max_hp                       # 테스트: 맞아도 쓰러지지 않는다 (붙잡기 피해는 잠깐 보인다)

@@ -45,7 +45,7 @@ class Hud:
         self.msg_t = 0.0
         self.msg = ''
         self.icon_wall = self.icon_gas = None
-        self.key_glow = {'Q': 0.0, 'W': 0.0}    # 1 이면 또렷, 0 이면 흐림
+        self.key_glow = {'Q': 0.0, 'W': 0.0, 'E': 0.0}    # 1 이면 또렷, 0 이면 흐림
         self.had_tornado = False
         self.ghost = 1.0                        # 깎이기 전 체력 비율 (하얗게 남는 부분)
         self.ghost_t = 0.0
@@ -166,17 +166,23 @@ class Hud:
 
     def draw_skills(self):
         p = play_mode.player
-        names = (('Q', '베기', 0.35), ('W', '회오리', max(0.01, p.tornado_cd)))
-        # 왼쪽 아래 구석의 작은 픽셀 키캡 + 아래 이름. 평소엔 흐리고, 누르거나 재사용 대기 중이면 또렷하게
+        names = (('Q', '베기', 0.35), ('W', '회오리', max(0.01, p.tornado_cd)), ('E', '거인화', 30.0))
+        # 왼쪽 아래 구석의 작은 픽셀 키캡 + 아래 이름.
+        # 쓸 수 있음: 밝은 키캡과 이름 / 재사용 대기: 어두운 키캡이 아래부터 덮이고 남은 초 / 아직 못 얻음: 자물쇠만 (글자·이름 없음)
         for i, (k, name, full) in enumerate(names):
             x = 16 + i * 52
             y = 24
-            locked = k == 'W' and not p.has_tornado
-            ready = p.cool[k] <= 0 and not locked
-            a = KEY_DIM + (1 - KEY_DIM) * min(1.0, self.key_glow[k])
+            locked = (k == 'W' and not p.has_tornado) or (k == 'E' and not p.has_titan)
+            if locked:
+                render.pixel_key(x, y, k, False, u=2, alpha=0.9, locked=True)
+                continue
+            ready = p.cool[k] <= 0
+            a = 1.0 if ready else 0.75
             render.pixel_key(x, y, k, ready, p.cool[k] / full if p.cool[k] > 0 else 0.0, u=2, alpha=a)
-            col = (240, 236, 224) if ready else (130, 128, 124)
-            render.text('강화 카드' if locked else name, x + 20, y - 11, 11, col, 'center', alpha=a)
+            if not ready and p.cool[k] >= 1.0:
+                render.text(f'{p.cool[k]:.0f}', x + 20, y + 22, 13, (255, 230, 200), 'center')   # 남은 초
+            col = (250, 244, 228) if ready else (130, 128, 124)
+            render.text(name, x + 20, y - 11, 11, col, 'center', alpha=a)
 
     def draw_boss(self):
         p = play_mode.player

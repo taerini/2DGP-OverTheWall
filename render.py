@@ -130,8 +130,29 @@ def pixel_glyph(ch, x, y, u, col, a=255):
                 rect(px, py, px + u, py + u, col, a)
 
 
-def pixel_key(x, y, ch, ready, cool=0.0, u=3, w=20, h=20, alpha=1.0):
-    """픽셀 키캡. (x, y) 왼쪽 아래. cool(0~1) 만큼 아래에서부터 어둡게 덮는다 (재사용 대기)"""
+LOCK = ['..SSS..',
+        '.S...S.',
+        '.S...S.',
+        'KKKKKKK',
+        'KYYYYYK',
+        'KYYKYYK',
+        'KYYKYYK',
+        'KYYYYYK',
+        'KKKKKKK']
+
+
+def pixel_key(x, y, ch, ready, cool=0.0, u=3, w=20, h=20, alpha=1.0, locked=False):
+    """픽셀 키캡. (x, y) 왼쪽 아래. cool(0~1) 만큼 아래에서부터 어둡게 덮는다 (재사용 대기).
+    locked 면 어두운 키캡에 글자 대신 자물쇠만 그린다 (아직 카드로 얻지 못한 기술)"""
+    if locked:
+        W, H = w * u, h * u
+        a = 255 * alpha
+        rect(x, y, x + W, y + H, (14, 12, 18), a)
+        rect(x + u, y + u, x + W - u, y + H - u, (34, 32, 38), a)
+        rect(x + u, y + 4 * u, x + W - u, y + H - u, (58, 55, 62), a)
+        pixel_map(LOCK, x + (w - 7) // 2 * u, y + 6 * u, u,
+                  {'S': (150, 146, 140), 'K': (24, 22, 28), 'Y': (196, 160, 72)}, a)
+        return W, H
     face = (206, 200, 186) if ready else (112, 110, 106)
     W, H = w * u, h * u
     a = 255 * alpha
