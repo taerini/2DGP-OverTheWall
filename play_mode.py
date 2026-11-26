@@ -112,7 +112,9 @@ def on_player_down():
         end_t = DEATH_END
         hitstop = max(hitstop, 0.15)       # 마지막 한 방에 잠깐 멈칫
         camera.shake(0.6)
-        result_mode.set_result(False, kills, upgrades_taken, play_time, 'dead')
+        result_mode.set_result(False, kills, upgrades_taken, play_time, 'dead', zone_of(player.x))
+        if result_mode.ending:
+            sound.stop_bgm(2500)           # 엔딩 곡이 나오기 전에, 어두워지는 동안 지금 곡을 천천히 줄인다
 
 
 def death_dark():

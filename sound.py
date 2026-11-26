@@ -9,8 +9,8 @@ _music = {}          # 불러온 곡 (한 번만 불러온다)
 _now = None          # 지금 트는 곡 이름
 
 
-def play_bgm(name, fade_ms=1500):
-    """resource/bgm/<name>.mp3 를 계속 반복해서 튼다. 처음엔 fade_ms 동안 서서히 커진다"""
+def play_bgm(name, fade_ms=1500, loops=-1):
+    """resource/bgm/<name>.mp3 를 튼다 (loops=-1 이면 계속 반복, 1 이면 한 번만). 처음엔 fade_ms 동안 서서히 커진다"""
     global _now
     if MUTE:
         return
@@ -23,7 +23,7 @@ def play_bgm(name, fade_ms=1500):
             return
         _music[name] = m
     m.set_volume(BGM_VOLUME)
-    Mix_FadeInMusic(m.music, -1, fade_ms)
+    Mix_FadeInMusic(m.music, loops, fade_ms)
     _now = name
 
 
