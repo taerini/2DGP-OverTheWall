@@ -218,7 +218,7 @@ SPAWN_HIDE = (600.0, 2000.0)   # 새 거인은 화면 오른쪽 끝에서 이만
 
 def spawn_x():
     """새 거인이 나올 자리: 화면 오른쪽 바깥 조금 앞. 요새보다 멀리는 가지 않는다."""
-    x = camera.x + SCREEN_W + random.uniform(*SPAWN_HIDE)
+    x = camera.x + camera.view_w() + random.uniform(*SPAWN_HIDE)
     return min(x, FORTRESS_X + 40)
 
 
@@ -308,7 +308,7 @@ def update_spawns(dt):
     mid = info.get('mid')                # 중견 거인: 구간을 mid_at 만큼 들어가면 화면 오른쪽 바깥에서 한 번 나온다
     if mid and mid not in bosses_spawned and player.x >= (z + info['mid_at']) * ZONE_W:
         bosses_spawned.add(mid)
-        g = spawn(mid, min(camera.x + SCREEN_W + 260, FORTRESS_X), lane=0, zone=z)
+        g = spawn(mid, min(camera.x + camera.view_w() + 260, FORTRESS_X), lane=0, zone=z)
         g.waiting = False
         hud.show_message(f'{g.mid}{josa_i(g.mid)} 나타났다!', 3.0)
     if boss and boss not in bosses_spawned:
@@ -318,7 +318,7 @@ def update_spawns(dt):
             spawn_boss(boss)
         elif player.x >= (z + at) * ZONE_W:
             bosses_spawned.add(boss)
-            spawn_boss(boss, min(camera.x + SCREEN_W + 260, FORTRESS_X))   # 화면 오른쪽 바로 바깥
+            spawn_boss(boss, min(camera.x + camera.view_w() + 260, FORTRESS_X))   # 화면 오른쪽 바로 바깥
 
 
 # ------------------------------------------------ 모드
@@ -422,6 +422,8 @@ def handle_events():
         elif event.type == SDL_KEYDOWN:
             if event.key == SDLK_ESCAPE:
                 game_framework.change_mode(title_mode)
+            elif CAMERA_TEST and camera_test_key(event.key):
+                pass
             elif player.dead:
                 pass                                   # 쓰러진 뒤에는 조작하지 않는다
             elif player.held:
@@ -434,11 +436,39 @@ def handle_events():
             elif event.key == SDLK_e:
                 player.try_titan()
         elif event.type == SDL_MOUSEMOTION:
-            player.mouse = (event.x, SCREEN_H - 1 - event.y)
+            set_mouse(event)
         elif event.type == SDL_MOUSEBUTTONDOWN and event.button == SDL_BUTTON_LEFT:
-            player.mouse = (event.x, SCREEN_H - 1 - event.y)
+            set_mouse(event)
             if end_t is None and not player.dead and not player.held:
                 player.fire_wire(*player.mouse)
+
+
+win_mouse = None   # 마우스의 창 픽셀 자리 (왼쪽 아래 0). 카메라 배율이 바뀌어도 매 프레임 논리 화면 좌표로 다시 바꾼다
+
+
+def set_mouse(event):
+    global win_mouse
+    win_mouse = (event.x, SCREEN_H - 1 - event.y)
+    player.mouse = camera.from_window(*win_mouse)
+
+
+def camera_test_key(key):
+    """카메라 시험용 키 (config.CAMERA_TEST). - 뒤로 빼기, = 당기기, 0 되돌리기, C 짐승 거인 등장 같은 연출"""
+    if key == SDLK_MINUS:
+        camera.set_view(camera.target_zoom - 0.1)
+    elif key == SDLK_EQUALS:
+        camera.set_view(camera.target_zoom + 0.1)
+    elif key == SDLK_0:
+        camera.set_view(1.0)
+    elif key == SDLK_c:
+        cx = camera.center_x()
+        camera.play([dict(x=cx, zoom=0.45, move=1.0, hold=0.3),          # 뒤로 빠진다
+                     dict(x=cx + 2600, zoom=0.45, move=2.0, hold=1.5),   # 오른쪽으로 훑고 멈춘다
+                     dict(x=None, zoom=camera.target_zoom, move=1.5)])   # 주인공에게 돌아온다
+    else:
+        return False
+    hud.show_message(f'카메라 배율 {camera.target_zoom:.1f}', 1.0)
+    return True
 
 
 def update_intro(dt):
@@ -492,6 +522,8 @@ def update():
     background.update(dt)
     hud.update(dt)
     camera.update(player.x, dt)
+    if win_mouse:                                       # 배율이 바뀌면 같은 창 자리도 다른 세상 자리를 가리킨다
+        player.mouse = camera.from_window(*win_mouse)
 
     if end_t is None:
         if fortress.hp <= 0:
@@ -528,7 +560,9 @@ def render_scene():
     background.draw_front()
     if wave:
         ripple.end()
+    camera.screen_scale()              # 여기부터는 화면 정보: 배율을 되돌린다
     titan_mod.draw_overlay()           # 거인화 때 화면을 덮는 금빛
+    camera.draw_bars()                 # 연출 중 위아래 검은 띠
     if flash_t > 0:
         render.rect(0, 0, SCREEN_W, SCREEN_H, (255, 245, 235), 75 * flash_t / 0.12)
     if not in_intro():

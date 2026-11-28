@@ -435,7 +435,7 @@ class Giant:
         p = play_mode.player
         if self.melon_cd > 0 or p.dead or abs(p.x - self.x) > MELON_RANGE:
             return False
-        if not (camera.x + 60 < self.x < camera.x + SCREEN_W - 60):
+        if not (camera.x + 60 < self.x < camera.x + camera.view_w() - 60):
             return False                        # 화면에 보일 때만 (안 보이는 곳에서 쏘지 않는다)
         self.dir = 1 if p.x > self.x else -1
         self.melon_floor = max(1, min(TOP_FLOOR, p.floor()))

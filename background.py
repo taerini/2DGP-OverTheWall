@@ -9,6 +9,8 @@ import render
 from config import *
 
 FAR_P, MID_P, FOG_P = 0.12, 0.4, 0.65
+# 카메라를 뒤로 뺄 때 층마다 줄어드는 정도 (0 = 하늘처럼 그대로, 1 = 땅과 똑같이). 멀수록 덜 준다
+FAR_DEPTH, MID_DEPTH, FOG_DEPTH = 0.3, 0.6, 0.75
 LANE_DROP = 20    # 발판 그림 아래끝이 길 높이보다 내려가는 만큼 (그림 높이 24, 풀 윗면이 길 높이)
 
 
@@ -50,7 +52,7 @@ class Background:
 
     def update(self, dt):
         self.time += dt
-        cx = camera.x + SCREEN_W / 2
+        cx = camera.center_x()
         fx = ZONES[max(zone_weights(cx), key=lambda p: p[1])[0]]['fx']
         for p in self.particles:
             p[2] += dt
@@ -82,19 +84,24 @@ class Background:
                 p[0] = -10
 
     # ------------------------------------------------ 그리기
-    def tile(self, img, parallax, y, alpha):
+    def tile(self, img, parallax, y, alpha, depth):
+        """img 를 가로로 이어 깐다. depth 만큼 카메라 배율을 따라 줄어든다 (화면 바닥에 붙인 채)"""
         if alpha <= 0.01:
             return
+        s = camera.layer_zoom(depth)
+        camera.world_scale(s)
         img.opacify(alpha)
         off = -(camera.x * parallax) % img.w
         sx = off - img.w
-        while sx < SCREEN_W:
-            img.draw_to_origin(sx, y)
+        b = SCREEN_H * (1 - 1 / s)
+        while sx < SCREEN_W / s:
+            img.draw_to_origin(sx, y + b)
             sx += img.w
 
     def draw_back(self):
-        cx = camera.x + SCREEN_W / 2
+        cx = camera.center_x()
         weights = zone_weights(cx)
+        camera.screen_scale()                   # 하늘과 달은 줄이지 않는다
         # 하늘: 첫 구간을 깔고 다음 구간을 겹친다
         for i, (z, w) in enumerate(weights):
             self.sky[z].opacify(1.0 if i == 0 else w)
@@ -103,23 +110,27 @@ class Background:
             if ZONES[z].get('moon'):
                 self.moon.opacify(w)
                 self.moon.draw(1010 - camera.x * 0.02 % 200, 560)
-            self.tile(self.far[z], FAR_P, 0, w)
+            self.tile(self.far[z], FAR_P, 0, w, FAR_DEPTH)
         for z, w in weights:
-            self.tile(self.mid[z], MID_P, -40, w)
+            self.tile(self.mid[z], MID_P, -40, w, MID_DEPTH)
         # 안개 띠
+        s = camera.layer_zoom(FOG_DEPTH)
+        camera.world_scale(s)
+        b, right = SCREEN_H * (1 - 1 / s), SCREEN_W / s
         fog_col = zone_color(cx, 'fog')
         render.tint(self.fog, fog_col, 0.75)
         off = -(camera.x * FOG_P) % 512
         sx = off - 512
-        while sx < SCREEN_W:
-            self.fog.draw_to_origin(sx, -20, 512, 230)
+        while sx < right:
+            self.fog.draw_to_origin(sx, -20 + b, 512, 230)
             sx += 512
         render.tint(self.fog, fog_col, 0.3)
         sx = (-(camera.x * 0.8) % 512) - 512
-        while sx < SCREEN_W:
-            self.fog.draw_to_origin(sx, 250, 512, 160)
+        while sx < right:
+            self.fog.draw_to_origin(sx, 250 + b, 512, 160)
             sx += 512
         render.untint(self.fog)
+        camera.world_scale()                    # 이 뒤로는 세상 배율 (거인, 땅, 주인공)
 
     def draw_terrain(self):
         for i in range(FLOORS):
@@ -129,18 +140,18 @@ class Background:
                     continue
                 if i == 0:
                     _, bottom = camera.to_screen(0, ly - 78)
-                    render.rect(0, 0, SCREEN_W, bottom + 2, GROUND_FILL)   # 땅 그림 아래 빈칸
+                    render.rect(0, camera.bottom(), camera.view_w(), bottom + 2, GROUND_FILL)   # 땅 그림 아래 빈칸
                     self.draw_strip(self.ground, x1, x2, ly - 78, self.ground.w)
                 else:
                     self.draw_strip(self.lane_mid, x1, x2, ly - LANE_DROP, 128)
-                    sx, _ = camera.to_screen(x1, 0)
+                    sx, sy = camera.to_screen(x1, ly - LANE_DROP)
                     img = self.lane_left
                     render.tint(img, zone_color(x1, 'rim'))
-                    img.draw_to_origin(sx - 18, ly - LANE_DROP)
-                    sx, _ = camera.to_screen(x2, 0)
+                    img.draw_to_origin(sx - 18, sy)
+                    sx, sy = camera.to_screen(x2, ly - LANE_DROP)
                     img = self.lane_right
                     render.tint(img, zone_color(x2, 'rim'))
-                    img.draw_to_origin(sx - 6, ly - LANE_DROP)
+                    img.draw_to_origin(sx - 6, sy)
             for ax, _, z in map_data.anchors[i]:
                 if not camera.visible(ax - 70, ax + 70):
                     continue
@@ -153,7 +164,7 @@ class Background:
     def draw_strip(self, img, x1, x2, y, tw):
         """img 를 tw 폭 타일로 x1~x2 에 깐다. 타일마다 그 자리 구간 색으로 물들인다."""
         x = x1 + max(0, int((camera.x - tw - x1) // tw)) * tw
-        end = min(x2, camera.x + SCREEN_W + tw)
+        end = min(x2, camera.x + camera.view_w() + tw)
         while x < end:
             w = min(tw, x2 - x)
             render.tint(img, zone_color(x + w / 2, 'rim'))
@@ -165,7 +176,8 @@ class Background:
             x += tw
 
     def draw_front(self):
-        cx = camera.x + SCREEN_W / 2
+        camera.screen_scale()                   # 빛줄기·입자·비네트는 화면에 붙은 효과: 줄이지 않는다
+        cx = camera.center_x()
         weights = zone_weights(cx)
         for z, w in weights:
             if ZONES[z].get('shafts'):

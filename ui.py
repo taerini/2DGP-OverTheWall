@@ -102,7 +102,7 @@ class Hud:
         self.draw_skills()
         self.draw_boss()
         if p.held:                       # 거인 손에 붙잡힘: 머리 위에 연타 안내 (거인 그림에 가리지 않게 맨 위에)
-            p.draw_escape(*camera.to_screen(p.x, p.y))
+            p.draw_escape(*camera.to_window(p.x, p.y))
 
         # 벽 경고
         if wall.hit_t < 0.6 and p.x > WALL_X + 1300:
@@ -148,8 +148,8 @@ class Hud:
                 render.rect(mx(x1), my(LANE_Y[i]), mx(x2), my(LANE_Y[i]) + 1, (200, 200, 200), 90)
         render.rect(x0, y0, mx(WALL_X), y0 + MINI_H, (140, 160, 180), 220)
         render.rect(mx(FORTRESS_X), y0, x0 + MINI_W, y0 + MINI_H, (150, 110, 180), 220)
-        render.rect(mx(camera.x), y0, mx(camera.x + SCREEN_W), y0 + 1, (255, 255, 255), 150)
-        render.rect(mx(camera.x), y0 + MINI_H - 1, mx(camera.x + SCREEN_W), y0 + MINI_H, (255, 255, 255), 150)
+        render.rect(mx(camera.x), y0, mx(camera.x + camera.view_w()), y0 + 1, (255, 255, 255), 150)
+        render.rect(mx(camera.x), y0 + MINI_H - 1, mx(camera.x + camera.view_w()), y0 + MINI_H, (255, 255, 255), 150)
         for g in play_mode.giants():
             if not g.alive():
                 continue

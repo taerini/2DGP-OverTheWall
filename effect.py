@@ -191,7 +191,7 @@ class Lightning:
         self.make()
 
     def make(self):
-        top = self.y + SCREEN_H + 120
+        top = self.y + camera.view_h() + 120
         self.paths = []
         for s in range(self.strands):
             pts, y, x = [], top, self.x + random.uniform(-8, 8)
@@ -282,7 +282,7 @@ class RisingBolt:
         self.make()
 
     def make(self):
-        top = self.y + SCREEN_H + 200
+        top = self.y + camera.view_h() + 200
         self.rise = []                                         # 하늘 끝까지 솟는 줄기들
         for ang in (90, 90 + random.uniform(10, 22), 90 - random.uniform(10, 22), 90 + random.uniform(25, 38),
                     90 - random.uniform(25, 38)):
@@ -401,7 +401,7 @@ class PixelRing:
         for i in range(n):
             ang = 2 * math.pi * i / n
             px, py = cx + math.cos(ang) * r, cy + math.sin(ang) * r
-            if -u < px < SCREEN_W + u and -u < py < SCREEN_H + u:
+            if -u < px < camera.view_w() + u and camera.bottom() - u < py < SCREEN_H + u:
                 px, py = int(px // u) * u, int(py // u) * u    # 픽셀 격자에 맞춘다
                 render.rect(px, py, px + u, py + u, self.color, a)
 

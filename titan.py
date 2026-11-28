@@ -268,10 +268,14 @@ def draw_overlay():
     if TINT[0] > 0:
         render.rect(0, 0, SCREEN_W, SCREEN_H, DUSK, TINT[0])
         render.rect(0, 0, SCREEN_W, SCREEN_H, (170, 180, 40), TINT[0] * 0.3)   # 누런 초록빛 하늘
+    if not STEAM and not BOLTS:
+        return
+    camera.world_scale()                 # 증기와 번개는 세상에 있는 것: 카메라 배율로 그린다
     for p in STEAM:
         p.draw()
     for b in BOLTS:
         b.draw()
+    camera.screen_scale()
 
 
 def release_fx(t):
