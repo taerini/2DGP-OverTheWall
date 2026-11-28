@@ -120,6 +120,19 @@ GIANTS = {
         ],
         lying={5, 6, 7}, lying_nape=(46, 10), blend={4: (3, 5)}),
     # 짐승 거인 (돌 던지는 거인 보스): 털북숭이 유인원 몸, 긴 팔, 짧은 뿔
+    # 거인화한 주인공 (거인화 스킬, 여성형 거인과 같은 키): 헝클어진 검은 머리, 뺨까지 드러난 이빨, 권투 자세.
+    # Q 주먹(punch), W 발차기(kick), 변신 직후 포효(roar). 죽는 줄은 없다
+    'hero_titan': dict(
+        src='hero_titan_src', out='hero_titan', height=253.0, cell=264, foot=254,
+        head_box=(100, 2, 146, 44), nape_pt=(140, 48),
+        rows=[
+            ('walk',  'walk',  [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('run',   'run',   [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('punch', 'punch', [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('kick',  'kick',  [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('roar',  'roar',  [1, 2, 3, 4, 5, 6, 7, 8]),
+        ],
+        lying=set(), lying_nape=(0, 0), blend={}),
     'beast': dict(
         src='giant_beast_src', out='giant_beast_px', height=86.0,
         head_box=(40, 19, 74, 47), nape_pt=(68, 40),
@@ -259,7 +272,7 @@ def build(g):
             # 칸 가운데에서 x, 발 기준선에서 위로 y (그림 단위)
             napes.append([float(nx + ox - CELL / 2), float(CELL - BASE - (ny + oy))])
         meta['nape'][name] = napes
-    d = meta['nape']['death']
+    d = meta['nape'].get('death', [])
     for k, (a, b) in g['blend'].items():
         t = (k - a) / (b - a)
         d[k] = [round(d[a][j] + (d[b][j] - d[a][j]) * t, 1) for j in range(2)]
@@ -276,10 +289,33 @@ def build(g):
         print(' ', name, v)
 
 
+# 거인 시트가 아닌 그림 띠: (원본 폴더, 결과 이름, 쓸 프레임). 칸 크기는 원본 그림 크기 그대로
+STRIPS = {
+    'hero_bite': ('hero_titan_src/bite/east', 'hero_bite', [1, 2, 3, 4, 5, 6, 7, 8]),   # 거인화: 주인공이 손을 깨문다
+}
+
+
+def build_strip(name):
+    folder, out, picks = STRIPS[name]
+    ims = [Image.open(os.path.join(OUT, folder, 'frame_%03d.png' % i)).convert('RGBA') for i in picks]
+    w, h = ims[0].size
+    sheet = Image.new('RGBA', (w * len(ims), h), (0, 0, 0, 0))
+    for c, im in enumerate(ims):
+        sheet.alpha_composite(im, (c * w, 0))
+    sheet.save(os.path.join(OUT, out + '.png'))
+    a = np.asarray(sheet).copy()                  # 번개 맞은 듯 번쩍이는 하얀 실루엣판
+    a[..., :3] = 255
+    Image.fromarray(a, 'RGBA').save(os.path.join(OUT, out + '_white.png'))
+    print(out, sheet.size)
+
+
 def main():
-    names = sys.argv[1:] or list(GIANTS)
+    names = sys.argv[1:] or list(GIANTS) + list(STRIPS)
     for n in names:
-        build(GIANTS[n])
+        if n in STRIPS:
+            build_strip(n)
+        else:
+            build(GIANTS[n])
 
 
 if __name__ == '__main__':

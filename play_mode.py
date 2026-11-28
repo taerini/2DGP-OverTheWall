@@ -11,6 +11,7 @@ import map_data
 import render
 import result_mode
 import ripple
+import titan as titan_mod
 import sound
 import title_mode
 import upgrade
@@ -428,6 +429,8 @@ def handle_events():
                 player.slash()
             elif event.key == SDLK_w:
                 player.tornado()
+            elif event.key == SDLK_e:
+                player.try_titan()
         elif event.type == SDL_MOUSEMOTION:
             player.mouse = (event.x, SCREEN_H - 1 - event.y)
         elif event.type == SDL_MOUSEBUTTONDOWN and event.button == SDL_BUTTON_LEFT:
@@ -468,6 +471,7 @@ def update():
     global play_time, end_t, pending_upgrades, upgrades_taken, hitstop, flash_t
     dt = game_framework.frame_time
     ripple.update(dt)
+    titan_mod.update_overlay(dt)
     if in_intro():
         update_intro(dt)
         return
@@ -513,6 +517,8 @@ def render_scene():
     # 거인 몸은 길 뒤에, 약점 표시는 길 앞에 그린다
     for g in giants():
         g.draw_body()
+    if player.titan:                   # 거인이 된 주인공도 거인처럼 길 뒤에 그린다
+        player.titan.draw()
     background.draw_terrain()
     game_world.render()
     if in_intro():
@@ -520,6 +526,7 @@ def render_scene():
     background.draw_front()
     if wave:
         ripple.end()
+    titan_mod.draw_overlay()           # 거인화 때 화면을 덮는 금빛
     if flash_t > 0:
         render.rect(0, 0, SCREEN_W, SCREEN_H, (255, 245, 235), 75 * flash_t / 0.12)
     if not in_intro():

@@ -70,6 +70,10 @@ def tornado(p):
     p.has_tornado = True
 
 
+def titan(p):
+    p.has_titan = True
+
+
 def bandage(p):
     p.max_hp += 10
     p.hp = p.max_hp
@@ -102,6 +106,7 @@ UPGRADES = [
     ('벽 보수', '우리 벽 내구도 +35', repair, 99, None),
     ('회오리 베기 (W)', '거인 발목 앞에서 목 높이까지 회오리처럼 솟아올라 목덜미를 벤다', tornado, 1, None),
     ('붕대', '체력 모두 회복, 최대 체력 +10', bandage, 2, None),
+    ('거인화 (E)', '손을 깨물어 20초 동안 거인이 된다. Q 주먹 · W 발차기. 다시 쓰려면 30초', titan, 1, None),
 ]
 
 taken = {}
