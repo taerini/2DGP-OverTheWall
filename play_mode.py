@@ -157,13 +157,17 @@ def spawn(kind, x, k=None, lane=None, zone=None):
     층은 머리가 화면을 넘지 않는 층 중에서 무작위로 고른다."""
     from giant import Giant, KINDS, max_lane
     sizes = KINDS[kind]['size']
+    if k is not None and k not in sizes:            # 그 종류가 낼 수 없는 크기면 가장 가까운 크기로
+        k = min(sizes, key=lambda s: abs(s - k))
     if k is None:
         # 그 자리에 깔린 층 수보다 큰 거인은 내지 않는다 (층이 적은 초반엔 작은 거인 위주)
         floors = sum(1 for i in range(FLOORS) if any(x1 < x + 600 and x2 > x - 600 for x1, x2 in map_data.lanes[i]))
         weights = SIZE_WEIGHTS[size_stage(x if zone is None else farthest_x)]
-        allowed = [s for s in sizes if s <= floors and weights[s - 1] > 0] or [min(sizes)]
-        k = random.choices(allowed, [weights[s - 1] or 1 for s in allowed])[0]
-    lanes = [i for i in range(max_lane(k) + 1) if map_data.segment_at(i, x)]
+        w = lambda s: weights[s - 1] if s <= len(weights) else 0
+        allowed = [s for s in sizes if s <= floors and w(s) > 0] or [min(sizes)]
+        k = random.choices(allowed, [w(s) or 1 for s in allowed])[0]
+    top = min(max_lane(k), KINDS[kind].get('top', FLOORS))
+    lanes = [i for i in range(top + 1) if map_data.segment_at(i, x)]
     if lane not in lanes:
         lane = random.choice(lanes)
     # 체력은 플레이 시간이 아니라 이야기 진행(구간)에 따라 오른다. 맵이 길어도 후반이 지나치게 단단하지 않게
@@ -191,7 +195,7 @@ def spawn_boss(kind, x=None):
 
 
 # 새로 나오는 거인 종류. 시간이 지날수록 다양해진다 (종류, 가중치, 나오기 시작하는 시간)
-FORT_KINDS = [('normal', 40, 0), ('erratic', 20, 0), ('climber', 18, 60), ('swarm', 14, 120), ('armed', 30, 180)]
+FORT_KINDS = [('normal', 40, 0), ('erratic', 6, 0), ('climber', 18, 60), ('swarm', 14, 120), ('armed', 30, 180)]
 
 
 # 시작 장면 시간표 (초)
@@ -259,15 +263,19 @@ def fort_spawn():
     x = spawn_x()
     # 크기는 요새가 아니라 주인공이 이야기를 얼마나 나아갔는지(들어가 본 가장 먼 구간)를 따른다
     z = progress()
+    if kind == 'erratic' and farthest_x < ERRATIC_FROM * ZONE_W:
+        kind = 'normal'                 # 기행종은 들판 중반부터
     n = 3 if kind == 'swarm' else 1
+    lane = None                         # 여러 층에서 나온다 (무리는 같은 층에 함께)
     for i in range(n):
         if first_boss_down:
-            spawn(kind, x + i * 50, lane=0, zone=z)
-            continue
-        pick = budget_pick(kind, first_level())
-        if pick is None:
-            return                      # 첫 보스 전 몫을 다 냈다
-        spawn(pick[0], x + i * 50, k=pick[1], lane=0, zone=z)
+            g = spawn(kind, x + i * 50, lane=lane, zone=z)
+        else:
+            pick = budget_pick(kind, first_level())
+            if pick is None:
+                return                  # 첫 보스 전 몫을 다 냈다
+            g = spawn(pick[0], x + i * 50, k=pick[1], lane=lane, zone=z)
+        lane = g.lane
 
 
 def update_spawns(dt):
@@ -276,7 +284,7 @@ def update_spawns(dt):
     # 거인은 주인공이 있는 구간의 다음 구간 시작점(화면 밖)에서 나와 걸어온다. 시간이 지날수록 자주
     spawn_t['fort'] -= dt
     if spawn_t['fort'] <= 0:
-        m = spawn_mult()
+        m = spawn_mult() * ZONES[zone_of(player.x)].get('crowd', 1.0)   # 구간마다 거인 수가 다르다
         spawn_t['fort'] = max(2.4, 5.5 - play_time * 0.015) * (0.6 if near_fort else 1.0) / m
         if alive < MAX_ALIVE * m:
             fort_spawn()
@@ -288,9 +296,18 @@ def update_spawns(dt):
     if z not in visited:
         visited.add(z)
         hud.show_banner(ZONES[z]['name'])
+    global first_boss_down
+    if z >= 1 and not ZONES[0].get('boss'):
+        first_boss_down = True          # 첫 구간에 보스가 없으면 다음 구간에 들어서는 순간부터 거인이 원래대로 나온다
     # 구간 보스: 들어가자마자 요새에서 나오거나, boss_at 만큼 들어가면 화면 오른쪽 바깥에서 나온다
     info = ZONES[z]
     boss = info.get('boss')
+    mid = info.get('mid')                # 중견 거인: 구간을 mid_at 만큼 들어가면 화면 오른쪽 바깥에서 한 번 나온다
+    if mid and mid not in bosses_spawned and player.x >= (z + info['mid_at']) * ZONE_W:
+        bosses_spawned.add(mid)
+        g = spawn(mid, min(camera.x + SCREEN_W + 260, FORTRESS_X), lane=0, zone=z)
+        g.waiting = False
+        hud.show_message(f'{g.mid}{josa_i(g.mid)} 나타났다!', 3.0)
     if boss and boss not in bosses_spawned:
         at = info.get('boss_at')
         if at is None:
@@ -348,15 +365,18 @@ def init():
     # 주인공이 가까이 올 때까지 제자리에서 기다리므로, 시작하면 첫 구간의 작은 거인부터 만난다
     # 첫 보스가 나오는 자리 앞쪽 거인은 첫 보스 전 몫(FIRST_BOSS_BUDGET)에서 꺼내 쓴다
     boss_x = ZONES[0].get('boss_at', 1.0) * ZONE_W
-    # 개발 중: 3m 금발 거인(붙잡기)을 일찍 보도록 두 번째 자리에 세운다 (나중에 k=2 로 되돌린다)
-    for x, k in ((3000, 2), (3600, 3), (4300, 2), (5000, 2)):
+    for x, k in ((3000, 2), (3600, 2), (4300, 2), (5000, 2)):
         budget[k] -= 1
         spawn('normal' if x < 3800 else ZONES[0]['kind'], x, k=k).waiting = True
     # 그 뒤로는 PRESET_GAP 마다 하나씩, 요새 앞까지. 뒤로 갈수록 조금 더 빽빽하다
     x = 5400.0
     while x < FORTRESS_X - 1500:
-        x += PRESET_GAP * random.uniform(0.75, 1.25) * (1 - 0.35 * x / MAP_W)
+        x += PRESET_GAP * random.uniform(0.75, 1.25) * (1 - 0.35 * x / MAP_W) / ZONES[zone_of(x)].get('crowd', 1.0)
+        if x >= FORTRESS_X - 1500:
+            break                           # 간격이 넓은 구간에서 요새 앞을 넘어가지 않게
         kind = ZONES[zone_of(x)]['kind']
+        if x >= ERRATIC_FROM * ZONE_W and random.random() < ERRATIC_RATE:
+            kind = 'erratic'                # 기행종: 들판 중반부터 가끔
         if x < boss_x:
             pick = budget_pick(kind, (x - 5400.0) / (boss_x - 5400.0))   # 길에 서 있는 거인: 멀리 있을수록 크다
             if pick is None:

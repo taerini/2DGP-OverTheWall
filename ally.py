@@ -15,7 +15,7 @@ BASE = 8                    # 칸 아래에서 발바닥까지 (64칸·96칸 시
 
 SPEED = 520.0
 ALLY_HP = 6
-BIG_RATE = 0.15          # 큰 거인(크기 3 이상)에게 주는 피해 비율: 막타는 주인공 몫
+BIG_RATE = 0.15          # 큰 거인(5m 이상)에게 주는 피해 비율: 막타는 주인공 몫
 SWAT_RATE = 0.2          # 서 있는 거인을 벨 때 손에 맞을 확률 (무릎 꿇은 거인은 반격하지 못한다)
 REGEN_DELAY = 4.0        # 이만큼 안 맞으면
 REGEN_TIME = 6.0         # 이 간격으로 체력 1 회복
@@ -231,7 +231,7 @@ class Levi(Ally):
         nx, ny = g.nape()
         self.fly_to(nx - g.dir * 14, ny - 10, dt)
         if self.cd <= 0 and math.hypot(nx - self.x, ny - self.y - 18) < g.reach_x():
-            rate = 1.0 if g.k <= 2 else BIG_RATE
+            rate = 1.0 if g.k <= 3 else BIG_RATE
             dealt, killed = g.hit('neck', ATTACK * self.POWER * rate * play_mode.player.blade)
             if dealt > 0:
                 play_mode.neck_juice(g, dealt, killed, self.face, big=False)
@@ -240,7 +240,7 @@ class Levi(Ally):
     def pick_mode(self):
         """작은 거인은 목덜미, 큰 거인은 반쯤은 발목 (이미 주저앉았으면 목덜미)"""
         g = self.target
-        self.mode = 'ankle' if g and g.k >= 3 and g.kneel_t <= 0 and random.random() < 0.5 else 'neck'
+        self.mode = 'ankle' if g and g.k >= 4 and g.kneel_t <= 0 and random.random() < 0.5 else 'neck'
 
     def after_slash(self, g):
         effect.add(effect.Slash(self, 'Q', self.face, 60, 22))
@@ -324,7 +324,7 @@ class Mikasa(Ally):
             nx, ny = g.nape()
             if abs(nx - self.x) < g.reach_x() and abs(ny - (self.y + 18)) < 70:
                 hit.append(g)
-                rate = 1.0 if g.k <= 2 else BIG_RATE
+                rate = 1.0 if g.k <= 3 else BIG_RATE
                 dealt, killed = g.hit('neck', ATTACK * 0.7 * rate * play_mode.player.blade)
                 if dealt > 0:
                     play_mode.neck_juice(g, dealt, killed, self.face, big=False)

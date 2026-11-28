@@ -1,6 +1,7 @@
 import math
 
 import camera
+import game_framework
 import game_world
 import map_data
 import play_mode
@@ -99,6 +100,7 @@ class Hud:
         render.pixel_bar(102, SCREEN_H - 72, WALL_SEGS, k, level_col(k, COL_WALL), u=2, seg_w=3, seg_h=2)
 
         self.draw_skills()
+        self.draw_boss()
         if p.held:                       # 거인 손에 붙잡힘: 머리 위에 연타 안내 (거인 그림에 가리지 않게 맨 위에)
             p.draw_escape(*camera.to_screen(p.x, p.y))
 
@@ -180,15 +182,25 @@ class Hud:
         p = play_mode.player
         boss = None
         for g in play_mode.giants():
-            if g.boss and g.alive() and abs(g.x - p.x) < 1500:
+            if (g.boss or g.mid) and g.alive() and abs(g.x - p.x) < 1500:
                 boss = g
         if boss is None:
             return
-        w = 420
-        x0 = SCREEN_W / 2 - w / 2
-        render.text(boss.boss, SCREEN_W / 2, 88, 17, (255, 220, 200), 'center')
-        self.bar(x0, 66, w, 8, boss.hp / boss.max_hp, (220, 80, 60))
+        # 화면 위 가운데: 이름 · 픽셀 체력 게이지 (방금 깎인 만큼 잠깐 하얗게) · 공략 한 줄
+        k = max(0.0, boss.hp / boss.max_hp)
+        if getattr(self, 'boss_of', None) is not boss:
+            self.boss_of, self.boss_ghost = boss, k
+        self.boss_ghost = max(k, self.boss_ghost - 0.4 * game_framework.frame_time)
+        n, u = 150, 2
+        x0 = SCREEN_W / 2 - (n + 2) * u / 2
+        render.text(boss.boss or boss.mid, SCREEN_W / 2, SCREEN_H - 30, 17, (255, 220, 200), 'center')
+        render.pixel_gauge(x0, SCREEN_H - 62, n, k, (220, 80, 60), ghost=self.boss_ghost, u=u, h=5)
+        tip = None
         if boss.armor > 0:
-            render.text(f'껍질 {boss.armor} · 발목을 베어 껍질을 깨야 목덜미가 통한다', SCREEN_W / 2, 114, 13, (230, 200, 160), 'center')
+            tip = f'껍질 {boss.armor} · 발목을 베어 껍질을 깨야 목덜미가 통한다'
+        elif boss.kind == 'grin':
+            tip = '손에 붙잡히면 스페이스 연타로 빠져나온다'
         elif boss.kind == 'smart':
-            render.text('목덜미를 손으로 가린다 · 손을 내린 틈에 베기', SCREEN_W / 2, 114, 13, (230, 200, 160), 'center')
+            tip = '목덜미를 베이면 손으로 가린다 · 손을 내린 틈에 베기'
+        if tip:
+            render.text(tip, SCREEN_W / 2, SCREEN_H - 80, 13, (230, 200, 160), 'center')

@@ -48,6 +48,7 @@ GIANTS = {
             ('death', 'death2', [0, 1, 2, 3, 4, 5, 6, 7]),   # 무릎이 꺾여 주저앉았다가(0~2) 힘이 빠져 고꾸라져 죽음(3~7, 눈 감고 얼굴을 바닥에)
             ('guard', 'guard',  [3, 4]),
             ('run',   'run',    [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('reach', 'reach',  [1, 2, 3, 4, 5, 6, 7, 8]),   # 위층 주인공 밑에 붙어 섰을 때: 비스듬히 돌아서서(0~3) 고개를 들고 두 팔을 위로 뻗어 허우적(4~7)
         ],
         lying={5, 6, 7}, lying_nape=(48, 19), blend={}),
     # 기행종 (날뛰는 거인, 새 그림): 다른 거인보다 조금 마른 몸, 짧은 검은 머리.
@@ -63,6 +64,7 @@ GIANTS = {
             ('death', 'death2', [0, 1, 2, 3, 4, 5, 6, 7]),
             ('guard', 'guard',  [3, 4]),
             ('run',   'crazy',  [0, 1, 2, 3, 4, 5, 6, 7]),
+            ('reach', 'reach',  [1, 2, 3, 4, 6, 7, 8]),   # 위층 주인공 밑에 와서: 똑바로 선 채 뒤로 돌아서고(0~3) 두 팔을 위로 뻗어 허우적(4~6). 원본 0번은 달리기 그림을 차렷 자세로 고친 그림, 4~8번은 허리·엉덩이 사이 선과 Y자 그림자를 옅게 고친 그림 (5번은 가로선이 남아 뺐다)
         ],
         lying={6, 7}, lying_nape=(41, 9), blend={5: (4, 6)}),
     # 금발 거인 (3m 특수 거인): 키 크고 어깨 넓은 여성 거인, 5:5 가르마 금발 단발에 크게 웃는 얼굴. 주인공을 붙잡는다
@@ -81,7 +83,7 @@ GIANTS = {
             ('grab_low',  'grab_low',  [1, 2, 3, 4, 5, 6, 7, 8]),   # 발이 있는 층: 무릎·허리를 굽혀 바닥에서
             ('grab_mid',  'grab_mid',  [1, 2, 3, 4, 5, 6, 7, 8]),   # 그 위 층: 살짝 숙여 허리 높이에서
             ('grab_high', 'grab_high', [1, 2, 3, 4, 5, 6, 7, 8]),   # 얼굴 층: 얼굴 높이로 팔을 뻗어
-            ('hold', 'hold', [0, 1, 2, 3, 4]),   # 쥔 주먹 속 주인공(머리만 내밈): 0 가만히, 1~4 버둥거려 주먹이 들썩인다
+            ('hold', 'hold', [0, 1, 2, 3, 4]),   # 주인공을 쥔 주먹을 가슴 앞에 든다 (거인과 주인공을 한 장에 함께 그렸다). 0 가만히, 1~4 스페이스바에 손이 양옆으로 흔들린다
         ],
         lying={5, 6, 7}, lying_nape=(54, 10), blend={4: (3, 5)}),
     # 왕눈이 거인 (보통 거인의 다른 모습): 작고 다부진 몸에 동그란 큰 눈. 새 기본 거인 그림을 그림체 참고로 그렸다.
@@ -96,9 +98,10 @@ GIANTS = {
             ('death', 'death2', [0, 1, 2, 3, 4, 5, 6, 7]),
             ('guard', 'guard',  [3, 4]),
             ('run',   'run',    [1, 2, 3, 4, 5, 6, 7, 8]),
+            ('reach', 'reach',  [1, 2, 3, 4, 5, 6, 7, 8]),   # 위층 주인공 밑에 붙어 섰을 때: 비스듬히 돌아서서(0~3) 고개를 들고 두 팔을 위로 뻗어 허우적(4~7)
         ],
         lying={5, 6, 7}, lying_nape=(44, 17), blend={}),
-    # 여성형 거인 (보스, 8m): 키 큰 8등신, 짧은 금발 단발, 빨간 근육 결 피부. 원작을 베끼지 않고 특징만 가져와 그렸다.
+    # 여성형 거인 (보스, 6m): 키 큰 8등신, 짧은 금발 단발, 빨간 근육 결 피부. 원작을 베끼지 않고 특징만 가져와 그렸다.
     # grab 은 돌려차기. 보스 공격 줄: kick 돌려차기, roar 포효, swing 주먹에 쥔 와이어로 병사를 빙빙 돌리며 걸음.
     # death2 = 무릎 꿇기 6 + 고꾸라짐(collapse) 0·2·3·4·5·7·8
     'female': dict(
@@ -196,6 +199,20 @@ def find_head(arr, tmpl, near=None, r=90):
     return pos
 
 
+def shrink_region(im, box, anchor, f):
+    """box 안 그림을 anchor(아래 가운데 손목 자리)를 기준으로 f 배로 줄여 그 자리에 다시 붙인다"""
+    a = np.asarray(im).copy()
+    x0, y0, x1, y1 = box
+    part = Image.fromarray(a[y0:y1, x0:x1].copy(), 'RGBA')
+    a[y0:y1, x0:x1] = 0
+    out = Image.fromarray(a, 'RGBA')
+    w, h = max(1, round(part.width * f)), max(1, round(part.height * f))
+    small = part.resize((w, h), Image.NEAREST)
+    ax, ay = anchor
+    out.alpha_composite(small, (round(ax - (ax - x0) * f), round(ay - (ay - y0) * f)))
+    return out
+
+
 def build(g):
     src, rows = g['src'], g['rows']
     CELL = g.get('cell', CELL_DEFAULT)                 # 칸 크기 (그림 단위 = 픽셀). 256 원본은 256+ 칸
@@ -211,6 +228,8 @@ def build(g):
         napes = []
         for c, i in enumerate(picks):
             im = frame(src, folder, i)
+            if name in g.get('shrink', {}):          # 그 줄의 일부(쥔 주먹 속 주인공)만 줄인다
+                im = shrink_region(im, *g['shrink'][name])
             if name in g.get('clear_puff', ()):
                 a = np.asarray(im).copy()
                 rgb = a[..., :3].astype(int)
