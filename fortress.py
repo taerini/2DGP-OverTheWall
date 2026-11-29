@@ -41,8 +41,8 @@ class Fortress:
     def draw(self):
         if not camera.visible(FORTRESS_X - 40, MAP_W):
             return
-        sx, _ = camera.to_screen(FORTRESS_X, 0)
-        self.image.draw_to_origin(sx - 30, 0)
+        sx, sy = camera.to_screen(FORTRESS_X, 0)
+        self.image.draw_to_origin(sx - 30, sy)
         k = 1 - self.hp / MAX_HP
         if k > 0.05:
             self.cracks.opacify(min(1.0, k * 1.3))

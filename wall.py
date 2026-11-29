@@ -40,19 +40,19 @@ class Wall:
         # 왼쪽으로 이어지는 성벽 (화면에 보이는 칸만)
         tw = self.tile.w
         x = WALL_LEFT + max(0, int((camera.x - WALL_LEFT) // tw) - 1) * tw
-        while x < end_x and x < camera.x + SCREEN_W:
-            sx, _ = camera.to_screen(x, 0)
+        while x < end_x and x < camera.x + camera.view_w():
+            sx, sy = camera.to_screen(x, 0)
             w = min(tw, end_x - x)
-            self.tile.clip_draw_to_origin(0, 0, int(w), self.tile.h, sx, 0)
+            self.tile.clip_draw_to_origin(0, 0, int(w), self.tile.h, sx, sy)
             x += tw
-        sx, _ = camera.to_screen(end_x, 0)
-        self.end.draw_to_origin(sx, 0)
+        sx, sy = camera.to_screen(end_x, 0)
+        self.end.draw_to_origin(sx, sy)
         self.draw_gate()
         k = 1 - self.hp / MAX_HP
         if k > 0.05:
-            sx, _ = camera.to_screen(WALL_X - self.cracks.w, 0)
+            sx, sy = camera.to_screen(WALL_X - self.cracks.w, 0)
             self.cracks.opacify(min(1.0, k * 1.3))
-            self.cracks.draw_to_origin(sx, 0)
+            self.cracks.draw_to_origin(sx, sy)
             self.cracks.opacify(1.0)
 
     def draw_gate(self):
