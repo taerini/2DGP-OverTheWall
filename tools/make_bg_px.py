@@ -15,8 +15,11 @@ resource/bg_px_src/ 의 PixelLab 원본을 게임 배경 형식에 맞게 바꾼
 (필요: pillow)
 """
 import os
+import random
+import sys
+import math
 
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'resource')
@@ -260,9 +263,483 @@ def props():
         save(p.crop(p.getbbox()), 'prop_px_%s.png' % name)
 
 
+SAND_TOP = 10                    # 모래 땅 타일에서 모래 윗면 줄 (그 위는 비어 있다). 발은 GROUND_FEET 줄에 닿아 살짝 묻힌다
+
+
+def sand_ground():
+    """결말 모래밭의 바닥 타일 (ground_px 와 같은 크기): 바다 배경(mid_px_8) 아래쪽 모래 무늬를 잘라 쓴다.
+    윗면은 밝은 모래 줄 한 줄, 아래로 갈수록 조금 어둡게."""
+    mid = Image.open(os.path.join(OUT, 'mid_px_8.png')).convert('RGBA')
+    h = GROUND_FEET + GROUND_DRAW
+    art = mid.crop((0, mid.height - h, GROUND_W, mid.height))
+    out = Image.new('RGBA', (GROUND_W, h))
+    for y in range(SAND_TOP, h):
+        d = (y - SAND_TOP) / (h - SAND_TOP)
+        for x in range(GROUND_W):
+            c = art.getpixel((x, y))[:3]
+            if y == SAND_TOP:
+                c = lerp(c, (236, 222, 184), 0.6)            # 햇빛 받은 윗면
+            out.putpixel((x, y), lerp(c, (96, 84, 62), 0.35 * d) + (255,))
+    save(out, 'ground_sand_px.png')
+
+
+# 결말의 밝은 바다 (bg 10): 맑은 하늘, 흰 뭉게구름, 수평선 근처는 밝은 청록, 앞으로 올수록 짙은 파랑.
+# 3배 작은 그림에 그리고 픽셀 그대로 3배로 키운다 (다른 배경과 같은 픽셀 크기). 가로는 이어 붙여도 끊기지 않는다.
+SEA_PIX = 3
+SEA_W, SEA_H = 1536 // SEA_PIX, 720 // SEA_PIX
+SEA_HORIZON = 118                # 작은 그림에서 수평선 줄 (위에서부터)
+SEA_FRAMES = 8                   # 바다 그림 장 수 (번갈아 보여 물결이 일렁인다). 게임은 background.SEA_FPS 로 넘긴다
+SEA_SKY = ((22, 104, 214), (120, 196, 246), (206, 240, 252))    # 하늘: 맨 위 → 중간 → 수평선
+SEA_WATER = ((214, 246, 250), (96, 206, 230), (34, 150, 214), (12, 84, 170), (6, 52, 128))   # 바다: 수평선 → 맨 앞
+CLOUD = ((255, 255, 255), (232, 242, 250), (196, 216, 236))      # 구름: 밝은 면 → 그늘
+
+
+def ramp(cols, t):
+    t = max(0.0, min(1.0, t)) * (len(cols) - 1)
+    i = min(len(cols) - 2, int(t))
+    return lerp(cols[i], cols[i + 1], t - i)
+
+
+DUNE = ((238, 219, 180), (214, 186, 139), (182, 150, 105), (144, 116, 82))
+DUNE_RIDGES = ((111, 16, 0.52), (145, 24, 0.78), (185, 34, 1.0))
+
+
+def sand_dunes(rnd):
+    """결말 모래밭의 가까운 층 (mid_px_10): 풀 없는 모래 언덕 세 겹. 뒤 언덕이 수평선(바다)을 가린다.
+    능선은 가로 주기가 그림 폭을 나누는 물결을 더해 만들어, 이어 붙여도 끊기지 않는다."""
+    im = Image.new('RGBA', (SEA_W, SEA_H))
+    for base, amp, k in DUNE_RIDGES:
+        phases = [rnd.uniform(0, math.tau) for _ in range(3)]
+
+        def top(x):
+            angle = math.tau * x / SEA_W
+            return base + amp * (0.57 * math.sin(angle + phases[0])
+                                 + 0.30 * math.sin(2 * angle + phases[1])
+                                 + 0.13 * math.sin(4 * angle + phases[2]))
+
+        for x in range(SEA_W):
+            y0 = int(top(x))
+            slope = (top(x + 2) - top(x - 2)) / 4       # 오른쪽이 내려가는 면은 햇빛, 올라가는 면은 그늘 (부드럽게)
+            shade = max(0.0, min(1.0, 0.43 + slope * 1.8))
+            for y in range(max(0, y0), SEA_H):
+                d = min(1.0, (y - y0) / 70)              # 능선에서 내려갈수록 조금 어둡게
+                ripple = math.sin((y - y0) * 0.95 + 2 * math.sin(x * math.tau * 3 / SEA_W))
+                t = 0.03 + 0.55 * shade + 0.28 * d + ripple * 0.035 * k
+                c = ramp(DUNE, t)
+                c = lerp(c, (224, 225, 200), 0.54 * (1 - k))
+                im.putpixel((x, y), c + (255,))
+    save(im.resize((SEA_W * SEA_PIX, SEA_H * SEA_PIX), Image.NEAREST), 'mid_px_10.png')
+
+
+def flare_column():
+    """아래에서부터 드러내며 그리는 한 줄의 반투명 연기."""
+    image = Image.new('RGBA', (42, 210))
+    for y in range(image.height):
+        k = 1 - y / (image.height - 1)
+        middle = 21 + 0.8 * math.sin(y * 0.33) + 0.7 * math.sin(y * 0.12)
+        half = 5.5 + 6.0 * k + 1.6 * math.sin(y * 0.43)
+        top = min(1.0, (1 - k) * 14)
+        for x in range(image.width):
+            plume = max(0.0, 1 - abs(x - middle) / half) ** 0.85
+            grain = 0.88 + 0.12 * math.sin(x * 0.6 + y * 0.28)
+            image.putpixel((x, y), (255, 255, 255, round(255 * plume * grain * top)))
+    save(image.filter(ImageFilter.GaussianBlur(0.7)), 'flare_column.png')
+
+
+def ending_wall():
+    """낮은 덮개돌과 풍화 자국이 있는 긴 통석 성벽."""
+    width, height = 880, 204
+    image = Image.new('RGBA', (width, height))
+    rnd = random.Random(91)
+    corner = 24
+    stains = Image.new('L', (44, 17))
+    stains.putdata([rnd.randint(91, 163) for _ in range(stains.width * stains.height)])
+    stains = stains.resize(image.size, Image.Resampling.BICUBIC)
+    grains = Image.new('L', (294, 68))
+    grains.putdata([rnd.randint(100, 153) for _ in range(grains.width * grains.height)])
+    grains = grains.resize(image.size, Image.Resampling.BILINEAR)
+    texture = Image.new('L', image.size, 128)
+    brush = ImageDraw.Draw(texture)
+    for _ in range(190):
+        x, y = rnd.randrange(width), rnd.randrange(34, height)
+        span = rnd.randrange(2, 14)
+        brush.polygon([(x, y), (x + span // 3, y - 1), (x + span, y + 1),
+                       (x + span // 2, y + rnd.randrange(2, 5))], fill=rnd.randint(112, 144))
+    for x in range(width):
+        # 끝면은 실제 두께만 드러내고, 긴 벽면은 같은 높이로 이어진다.
+        lip = round(29 + (corner - x) * 0.26) if x < corner else 29
+        for y in range(lip, height):
+            k = (y - lip) / (height - lip)
+            if x < corner:
+                color = lerp((119, 118, 115), (91, 92, 88), k)
+            else:
+                color = lerp((151, 150, 144), (111, 116, 116), k)
+            mottling = (stains.getpixel((x, y)) - 128) * 0.44
+            grain = (grains.getpixel((x, y)) - 128) * 0.23
+            chips = (texture.getpixel((x, y)) - 128) * 0.44
+            cap = 12 if y < lip + 3 else -8 if y < lip + 5 else 0
+            edge = 7 if x == corner else 0
+            base_shadow = 13 * max(0, (k - 0.81) / 0.19) ** 1.7
+            delta = mottling + grain + chips + cap + edge - base_shadow
+            image.putpixel((x, y), tuple(round(c + delta) for c in color) + (255,))
+    save(image, 'ending_wall_px.png')
+
+
+def town_fire():
+    """기존 지붕과 벽 위에 얹을 작은 불꽃 네 장."""
+    cell = 48
+    sheet = Image.new('RGBA', (cell * 4, cell))
+    for frame in range(4):
+        rnd = random.Random(1002 + frame)
+        im = Image.new('RGBA', (cell, cell))
+        draw = ImageDraw.Draw(im)
+        for x in range(4, 45, 5):
+            floor = rnd.randrange(39, 47)
+            h = rnd.randrange(10, 32)
+            lean = rnd.randrange(-5, 14)
+            draw.polygon([(x - 5, floor), (x - 4, floor - h // 3), (x + lean, floor - h),
+                          (x + 3, floor - h // 2), (x + 6, floor)], fill=(189, 62, 28, 190))
+            draw.polygon([(x - 3, floor), (x, floor - h // 2), (x + lean // 2, floor - h + 7),
+                          (x + 2, floor - h // 3), (x + 4, floor)], fill=(242, 116, 42, 220))
+            draw.polygon([(x - 1, floor), (x + 2, floor - h // 3), (x + 3, floor)],
+                         fill=(255, 194, 91, 205))
+        sheet.alpha_composite(im, (frame * cell, 0))
+    save(sheet, 'town_fire_px.png')
+
+
+def sea_bright():
+    import random as _r
+    rnd = _r.Random(10)
+    # 하늘 (세로 띠: 8 × 720)
+    sky = Image.new('RGBA', (8, 720))
+    for y in range(720):
+        t = y / (SEA_HORIZON * SEA_PIX)
+        c = ramp(SEA_SKY, t)
+        for x in range(8):
+            sky.putpixel((x, y), c + (255,))
+    save(sky, 'sky_px_10.png')
+    # 먼 층: 구름 + 바다 (위쪽은 비워 하늘이 보인다)
+    im = Image.new('RGBA', (SEA_W, SEA_H))
+    # 뭉게구름: 원을 겹쳐 만들고, 아래쪽은 그늘색. 가로로 감싸 그려 끊김이 없다
+    blobs = []
+    for _ in range(26):
+        cx, cy = rnd.uniform(0, SEA_W), rnd.uniform(SEA_HORIZON - 34, SEA_HORIZON - 6)
+        for _ in range(rnd.randint(4, 8)):
+            blobs.append((cx + rnd.uniform(-22, 22), cy + rnd.uniform(-8, 4), rnd.uniform(5, 13)))
+    for _ in range(7):                                   # 높이 뜬 작은 구름
+        cx, cy = rnd.uniform(0, SEA_W), rnd.uniform(18, 70)
+        for _ in range(rnd.randint(3, 5)):
+            blobs.append((cx + rnd.uniform(-12, 12), cy + rnd.uniform(-3, 3), rnd.uniform(3, 7)))
+    for y in range(SEA_HORIZON):
+        for x in range(SEA_W):
+            best = None
+            for bx, by, r in blobs:
+                dx = min(abs(x - bx), SEA_W - abs(x - bx))
+                d = (dx * dx + (y - by) ** 2 * 1.6) ** 0.5
+                if d < r:
+                    k = (y - (by - r)) / (2 * r)              # 위는 밝고 아래는 그늘
+                    best = k if best is None else min(best, k)
+            if best is not None:
+                c = CLOUD[0] if best < 0.45 else CLOUD[1] if best < 0.75 else CLOUD[2]
+                hz = max(0.0, (y - (SEA_HORIZON - 30)) / 30)  # 수평선 가까운 구름은 하늘빛이 섞여 옅다
+                im.putpixel((x, y), lerp(c, SEA_SKY[2], 0.35 * hz) + (255,))
+    # 바다: 여러 장으로 그려 번갈아 보여 준다 (물결이 살짝 흔들리고 반짝임이 깜빡인다)
+    rows = []                                            # 물결 줄: (y, [(시작 x, 길이)], 흔들림 위상, 흔들림 폭)
+    y = SEA_HORIZON + 2
+    while y < SEA_H:
+        t = (y - SEA_HORIZON) / (SEA_H - SEA_HORIZON)
+        dashes, x = [], rnd.uniform(0, SEA_W)
+        for _ in range(int(10 + 30 * (1 - t))):
+            n = int(rnd.uniform(4, 10) + 30 * t)
+            dashes.append((x, n))
+            x += n + rnd.uniform(6, 40)
+        rows.append((y, dashes, rnd.uniform(0, 6.28), 1.0 + 3.0 * t))
+        y += max(2, int(2 + 9 * t * t))
+    sparks = [(rnd.randrange(SEA_W), int(SEA_HORIZON + 1 + rnd.random() ** 2 * (SEA_H - SEA_HORIZON - 2)),
+               rnd.uniform(0, 1)) for _ in range(700)]
+    import math as _m
+    for f in range(SEA_FRAMES):
+        fr = im.copy()
+        ph = 2 * _m.pi * f / SEA_FRAMES
+        for y in range(SEA_HORIZON, SEA_H):              # 수평선에서 앞으로 올수록 짙어진다
+            t = (y - SEA_HORIZON) / (SEA_H - SEA_HORIZON)
+            base = ramp(SEA_WATER, t ** 0.8)
+            for x in range(SEA_W):
+                fr.putpixel((x, y), base + (255,))
+        for y, dashes, p0, amp in rows:                  # 물결 줄: 줄마다 다른 박자로 좌우로 살짝 밀렸다 돌아온다
+            t = (y - SEA_HORIZON) / (SEA_H - SEA_HORIZON)
+            light = lerp(ramp(SEA_WATER, t ** 0.8), (235, 252, 255), 0.35 + 0.2 * (1 - t))
+            dark = lerp(ramp(SEA_WATER, t ** 0.8), (4, 40, 110), 0.25)
+            shift = amp * _m.sin(ph + p0)
+            for x0, n in dashes:
+                n2 = max(2, int(n * (0.85 + 0.15 * _m.sin(ph * 2 + p0 + x0))))   # 물결 길이도 조금씩 바뀐다
+                for i in range(n2):
+                    xx = int(x0 + shift + i) % SEA_W
+                    fr.putpixel((xx, y), light + (255,))
+                    if y + 1 < SEA_H and t > 0.25:
+                        fr.putpixel((xx, y + 1), dark + (255,))
+        for x, y, p0 in sparks:                          # 반짝임: 저마다 다른 때에 켜졌다 꺼진다
+            if (p0 + f / SEA_FRAMES) % 1.0 < 0.35:
+                fr.putpixel((x, y), (255, 255, 255, 255))
+        for x in range(SEA_W):                           # 수평선: 밝은 한 줄
+            fr.putpixel((x, SEA_HORIZON), (240, 252, 255, 255))
+        big = fr.resize((SEA_W * SEA_PIX, SEA_H * SEA_PIX), Image.NEAREST)
+        save(big, 'far_px_10_%d.png' % f)
+        if f == 0:
+            save(big, 'far_px_10.png')
+
+    sand_dunes(rnd)
+    # 햇빛 반짝임: 수평선 위의 햇무리 + 그 아래 물 위로 길게 늘어진 반짝이는 길 (화면에 붙여 그린다)
+    gw, gh = 140, 240 - SEA_HORIZON + 40
+    g = Image.new('RGBA', (gw, gh))
+    for y in range(gh):
+        for x in range(gw):
+            dx = (x - gw / 2) / (gw / 2)
+            if y < 40:                                   # 햇무리 (수평선 위)
+                d = (dx * dx + ((y - 40) / 40) ** 2) ** 0.5
+                a = max(0.0, 1 - d) ** 1.5
+            else:                                        # 물 위의 빛길: 아래로 갈수록 넓고 옅다
+                t = (y - 40) / (gh - 40)
+                w = 0.18 + 0.6 * t
+                a = max(0.0, 1 - abs(dx) / w) * (1 - t) ** 1.2
+                if a > 0 and rnd.random() > 0.55:        # 물결에 부서진 빛
+                    a *= 0.25
+            if a > 0.04:
+                g.putpixel((x, y), (255, 252, 236, int(255 * min(1.0, a))))
+    save(g.resize((gw * SEA_PIX, gh * SEA_PIX), Image.NEAREST), 'sun_glare_px.png')
+
+
+TOWN_W, TOWN_H = 768, 240
+TOWN_ROOFS = ((112, 72, 56), (136, 86, 63), (123, 79, 63), (106, 75, 63))
+
+
+def town_house(draw, rnd, x, ground, width, height, roof_height, haze, stories=1):
+    """긴 기와 처마와 석조 정면이 골목을 마주 보는 집."""
+    face = width * 3 // 4
+    side = width - face
+    top, ridge = ground - height, ground - height - roof_height
+    ridge_left, ridge_right = x + side // 2, x + face + side // 2
+    roof = rnd.choice(TOWN_ROOFS)
+    stone = rnd.choice(((141, 133, 118), (153, 142, 120), (126, 129, 120)))
+    trim = (91, 84, 74)
+
+    def shade(color, light=1):
+        color = tuple(round(c * light) for c in color)
+        return lerp(color, haze[:3], haze[3])
+
+    draw.rectangle((x, top, x + face, ground), fill=shade(stone))
+    draw.polygon([(x + face, top), (ridge_right, ridge), (x + width, top - 6),
+                  (x + width, ground - 6), (x + face, ground)], fill=shade(stone, 0.69))
+    for by in range(top + 2, ground - 3, 4):
+        for bx in range(x + 2 + by % 3, x + face - 2, 7):
+            draw.line((bx, by, min(bx + 4, x + face - 1), by), fill=shade(stone, rnd.uniform(0.89, 1.05)))
+    draw.polygon([(ridge_left, ridge), (ridge_right, ridge), (x + face + 2, top + 1), (x - 3, top + 1)],
+                 fill=shade(roof))
+    for y in range(ridge + 2, top, 3):
+        t = (y - ridge) / roof_height
+        left = round(ridge_left + (x - 3 - ridge_left) * t)
+        right = round(ridge_right + (x + face + 2 - ridge_right) * t)
+        draw.line((left + 1, y, right - 1, y), fill=shade(roof, 0.80))
+        for tile in range(left + rnd.randint(2, 4), right - 1, 4):
+            draw.line((tile, y + 1, tile, y + 2), fill=shade(roof, rnd.uniform(0.87, 1.16)))
+    draw.line((ridge_left, ridge, ridge_right, ridge), fill=shade(roof, 1.24), width=2)
+    draw.line((x - 3, top + 1, x + face + 2, top + 1), fill=shade(trim, 0.69), width=2)
+    draw.line((x + face + 2, top + 1, ridge_right, ridge, x + width + 1, top - 5),
+              fill=shade(roof, 0.76), width=2)
+    if rnd.random() < 0.65:
+        cx, cy = x + face * 2 // 3, ridge + roof_height // 2
+        chimney = (125, 109, 88)
+        draw.rectangle((cx, cy - 12, cx + 4, cy + 2), fill=shade(chimney))
+        draw.line((cx + 4, cy - 12, cx + 4, cy + 2), fill=shade(chimney, 0.66))
+        draw.line((cx - 1, cy - 12, cx + 5, cy - 12), fill=shade(chimney, 1.2), width=2)
+    draw.line((x, ground - 3, x + face, ground - 3), fill=shade(trim), width=2)
+    door = x + face // 2
+    dy = min(15, height // 2)
+    draw.rounded_rectangle((door - 4, ground - dy, door + 4, ground - 1), radius=3, fill=shade(trim, 0.65))
+    draw.line((door, ground - dy + 3, door, ground - 2), fill=shade(trim, 1.15))
+    level = height // stories
+    for floor in range(stories):
+        y = top + 6 + floor * level
+        if floor:
+            draw.line((x, y - 4, x + face, y - 4), fill=shade(stone, 1.13))
+        for window in range(x + 7, x + face - 3, 9):
+            if floor == stories - 1 and abs(window - door) <= 6:
+                continue
+            draw.rectangle((window - 2, y, window + 2, y + 8), fill=shade(stone, 1.21))
+            draw.rectangle((window - 1, y + 1, window + 1, y + 7), fill=shade((50, 48, 47)))
+
+
+def town_bell_tower(draw, x, ground, width, height):
+    """안쪽 마을 지붕 사이로 솟은 종탑."""
+    top = ground - height
+    draw.rectangle((x, top, x + width, ground), fill=(132, 132, 119))
+    draw.rectangle((x + width * 3 // 4, top, x + width, ground), fill=(104, 111, 106))
+    draw.polygon([(x - 2, top), (x + width // 2, top - 16), (x + width + 3, top)],
+                 fill=(112, 82, 70))
+    draw.line((x - 2, top, x + width + 3, top), fill=(168, 164, 144), width=2)
+    left, right = x + width // 4, x + width * 2 // 3
+    draw.rounded_rectangle((left, top + 8, right, top + 24), radius=4, fill=(70, 83, 84))
+    draw.line((x - 1, top + 27, x + width + 1, top + 27), fill=(164, 160, 142), width=2)
+    for y in range(top + 38, ground - 5, 8):
+        draw.line((x + 1, y, x + width - 1, y), fill=(118, 123, 114))
+
+
+def town_grass(draw, rnd, top, bottom, color, count):
+    """흙길과 주택 사이에 낮은 풀 무늬를 얹는다."""
+    for _ in range(count):
+        x = rnd.randrange(TOWN_W)
+        y = rnd.randint(top, bottom)
+        tint = lerp(color, (210, 194, 145) if rnd.random() < 0.45 else (61, 75, 54), rnd.uniform(0.15, 0.42))
+        draw.line((x, y, x + rnd.randint(1, 5), y), fill=tint)
+
+
+def town_sky(name, top, horizon):
+    sky = Image.new('RGB', (8, SKY_H))
+    draw = ImageDraw.Draw(sky)
+    for y in range(SKY_H):
+        draw.line((0, y, sky.width, y), fill=lerp(top, horizon, y / SKY_H))
+    save(sky, f'sky_px_{name}.png')
+
+
+def town_layer(image, name, layer):
+    save(image.resize((image.width * SCALE, image.height * SCALE), Image.Resampling.NEAREST),
+         f'{layer}_px_{name}.png')
+
+
+def beast_town():
+    name = 'beast_town'
+    rnd = random.Random(130)
+    town_sky(name, (108, 154, 183), (218, 219, 180))
+    far = Image.new('RGBA', (TOWN_W, TOWN_H))
+    draw = ImageDraw.Draw(far)
+    for x, y, width in ((17, 34, 57), (141, 49, 96), (470, 32, 126), (640, 51, 38)):
+        draw.polygon([(x, y + 5), (x + width // 4, y + 3), (x + width // 2, y),
+                      (x + width * 3 // 4, y + 2), (x + width, y + 6),
+                      (x + width // 3, y + 8)], fill=(223, 229, 215, 148))
+    # 층층이 겹치는 능선과 빛을 받은 바위 사면
+    peaks = [(0, 113), (49, 117), (76, 110), (117, 106), (154, 88), (195, 92),
+             (219, 83), (276, 113), (305, 118), (394, 112), (438, 92), (466, 76),
+             (505, 54), (528, 63), (566, 62), (582, 79), (612, 86), (657, 109),
+             (708, 118), (751, 113), (768, 113)]
+    draw.polygon(peaks + [(TOWN_W, TOWN_H), (0, TOWN_H)], fill=(104, 140, 127))
+    for points in (
+        [(154, 88), (176, 96), (144, 102), (113, 114), (97, 111)],
+        [(505, 54), (528, 63), (533, 72), (515, 69), (484, 98), (458, 104), (469, 88)],
+        [(566, 62), (582, 79), (619, 90), (591, 92), (564, 80), (544, 82)],
+    ):
+        draw.polygon(points, fill=(136, 163, 145))
+    for _ in range(3400):
+        x, y = rnd.randrange(TOWN_W), rnd.randrange(56, 143)
+        color = far.getpixel((x, y))
+        if color[3] == 255:
+            contrast = (86, 117, 114) if rnd.random() < 0.52 else (165, 182, 158)
+            draw.point((x, y), fill=lerp(color[:3], contrast, rnd.uniform(0.1, 0.3)))
+    hills = [(0, 141), (80, 130), (155, 115), (204, 122), (289, 138), (339, 138),
+             (411, 123), (462, 119), (537, 129), (610, 143), (694, 133), (768, 141)]
+    draw.polygon(hills + [(TOWN_W, TOWN_H), (0, TOWN_H)], fill=(121, 151, 118))
+    town_layer(far, name, 'far')
+
+    mid = Image.new('RGBA', (TOWN_W, TOWN_H))
+    draw = ImageDraw.Draw(mid)
+    rnd.seed(130)
+    field = (130, 151, 99)
+    draw.polygon([(0, 181), (87, 173), (172, 183), (270, 178), (382, 160),
+                  (480, 161), (605, 180), (685, 183), (768, 181),
+                  (768, 240), (0, 240)], fill=field)
+    draw.polygon([(0, 215), (85, 201), (214, 217), (315, 208), (414, 185),
+                  (510, 192), (643, 213), (728, 214), (768, 215),
+                  (768, 240), (0, 240)], fill=(110, 137, 88))
+    town_grass(draw, rnd, 185, 239, field, 1450)
+    town_layer(mid, name, 'mid')
+
+    # 주택가는 한 번만 지나간다. 뒤로 갈수록 집 사이가 넓어지고 풀밭으로 이어진다.
+    street = Image.new('RGBA', (1110, TOWN_H))
+    draw = ImageDraw.Draw(street)
+    for x, ground, width in ((19, 166, 52), (69, 169, 44), (122, 164, 50), (176, 168, 63),
+                             (245, 165, 48), (303, 170, 61), (370, 165, 39), (422, 166, 55),
+                             (551, 167, 41), (670, 169, 50)):
+        town_house(draw, rnd, x, ground, width, rnd.randint(20, 25), rnd.randint(13, 19),
+                   (151, 169, 146, 0.38))
+    for x, ground, width in ((4, 201, 58), (77, 205, 45), (132, 198, 58), (206, 207, 67),
+                             (287, 200, 52), (350, 205, 64), (449, 195, 58), (519, 202, 47),
+                             (630, 194, 59), (741, 201, 42), (872, 198, 54), (1013, 196, 44)):
+        draw.ellipse((x - 8, ground - 4, x + width + 9, ground + 4), fill=(102, 120, 80))
+        town_house(draw, rnd, x, ground, width, rnd.randint(23, 29), rnd.randint(17, 24),
+                   (157, 173, 145, 0.18))
+    town_layer(street, name, 'street')
+
+
+def armor_town():
+    name = 'armor_town'
+    town_sky(name, (101, 147, 173), (208, 215, 199))
+    far = Image.new('RGBA', (TOWN_W, TOWN_H))
+    draw = ImageDraw.Draw(far)
+    rnd = random.Random(185)
+    # 원경의 온전한 성벽. 끊기지 않는 상단 덮개돌 아래로 버팀벽이 이어진다.
+    crest = [(0, 64), (98, 67), (242, 69), (406, 63), (550, 60), (666, 60), (768, 64)]
+    draw.polygon(crest + [(TOWN_W, 198), (0, 198)], fill=(149, 156, 156))
+    draw.line([(x, y + 6) for x, y in crest], fill=(134, 145, 151), width=6)
+    draw.line(crest, fill=(176, 182, 176), width=4)
+    for row, y in enumerate(range(85, 198, 5)):
+        shift = 8 if row % 2 else 0
+        for x in range(-16 + shift, TOWN_W + 1, 16):
+            stone = lerp((148, 155, 156), (170, 175, 168), rnd.random() * 0.30 + (198 - y) / 420)
+            draw.rectangle((x, y, x + 14, y + 3), fill=stone)
+    for x, y, width in ((56, 67, 7), (127, 68, 8), (212, 70, 9), (309, 67, 11),
+                        (429, 64, 13), (553, 62, 12), (658, 62, 10), (727, 64, 9)):
+        draw.polygon([(x, y), (x + width, y), (x + width + 4, 198), (x - 3, 198)],
+                     fill=(160, 168, 167))
+        draw.polygon([(x + width - 2, y + 3), (x + width, y + 3), (x + width + 4, 198),
+                      (x + width + 1, 198)], fill=(135, 146, 150))
+    draw.rectangle((0, 188, TOWN_W, TOWN_H), fill=(154, 155, 141))
+    town_layer(far, name, 'far')
+
+    mid = Image.new('RGBA', far.size)
+    draw = ImageDraw.Draw(mid)
+    draw.rectangle((0, 186, TOWN_W, TOWN_H), fill=(145, 142, 122))
+    draw.rectangle((0, 216, TOWN_W, TOWN_H), fill=(130, 131, 110))
+    town_grass(draw, rnd, 188, 239, (145, 142, 122), 1150)
+    for x in (10, 54, 120, 168, 206, 252, 335, 385, 418, 486, 555, 606, 642, 708):
+        town_house(draw, rnd, x, rnd.randint(162, 180), rnd.randint(39, 51),
+                   rnd.randint(22, 30), rnd.randint(17, 25), (166, 172, 163, 0.46))
+    town_bell_tower(draw, 124, 177, 18, 65)
+    town_bell_tower(draw, 579, 190, 24, 90)
+    for x, width, stories in ((25, 66, 2), (95, 41, 1), (183, 53, 2), (238, 71, 2), (352, 49, 1),
+                              (406, 61, 2), (485, 55, 1), (535, 77, 2), (662, 43, 1), (709, 53, 2)):
+        height = rnd.randint(36, 44) if stories == 2 else rnd.randint(24, 31)
+        town_house(draw, rnd, x, rnd.randint(193, 212), width,
+                   height, rnd.randint(20, 28), (174, 173, 157, 0.21), stories)
+    town_layer(mid, name, 'mid')
+
+
+def town_beam():
+    """마을에서 와이어를 거는 온전한 나무 기둥."""
+    image = Image.new('RGBA', (25, 51))
+    draw = ImageDraw.Draw(image)
+    draw.polygon([(6, 48), (10, 43), (11, 5), (19, 5), (19, 43), (22, 49)],
+                 fill=(60, 47, 36))
+    draw.rectangle((12, 6, 17, 46), fill=(113, 83, 57))
+    draw.line((13, 7, 13, 44), fill=(151, 111, 69))
+    draw.polygon([(7, 43), (4, 45), (5, 38), (13, 23), (14, 28)], fill=(88, 66, 45))
+    draw.line((6, 39, 12, 25), fill=(133, 99, 61))
+    draw.rectangle((9, 2, 20, 6), fill=(75, 63, 52))
+    draw.line((10, 2, 19, 2), fill=(139, 118, 87))
+    draw.rectangle((5, 47, 22, 49), fill=(91, 85, 72))
+    save(image.resize((50, 102), Image.Resampling.NEAREST), 'prop_px_town_beam.png')
+
+
 if __name__ == '__main__':
-    layers()
-    skies()
-    ground()
-    lanes()
-    props()
+    if '--towns' not in sys.argv:
+        layers()
+        skies()
+        ground()
+        sand_ground()
+        sea_bright()
+        lanes()
+        props()
+    beast_town()
+    armor_town()
+    town_beam()
+    flare_column()
+    ending_wall()
+    town_fire()

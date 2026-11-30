@@ -1,12 +1,13 @@
 """벽 너머 리소스 생성기.
 
-모든 이미지는 외부 리소스 없이 이 스크립트가 직접 그린다.
+기본 이미지를 그리고, PixelLab에서 받은 갑옷 동작은 시트로 묶는다.
 실행: python tools/make_sprites.py  →  resource/*.png, resource/giant_meta.json
 """
 import json
 import math
 import os
 import random
+import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
@@ -1357,6 +1358,91 @@ def make_buildings():
     save(shrink(c), 'cannon.png')
 
 
+def make_wall_cannon():
+    """성 대포의 포신 반동 시트와 성벽에 고정된 받침을 그린다."""
+    barrel = Image.new('RGBA', (96, 36), CLEAR)
+    d = ImageDraw.Draw(barrel)
+    ink = (24, 30, 37)
+    d.polygon([(7, 14), (12, 11), (18, 11), (22, 6), (31, 4), (44, 5), (61, 9),
+               (79, 11), (82, 8), (91, 8), (94, 12), (94, 25), (91, 28), (82, 28),
+               (79, 25), (61, 27), (44, 30), (31, 31), (22, 29), (18, 25), (11, 25), (7, 22)], fill=ink)
+    d.polygon([(11, 15), (20, 14), (25, 8), (32, 6), (45, 7), (60, 11), (83, 13),
+               (90, 11), (90, 24), (82, 23), (62, 25), (44, 28), (31, 28), (24, 26),
+               (20, 22), (12, 22)], fill=(76, 89, 94))
+    d.polygon([(24, 10), (33, 7), (44, 8), (60, 12), (81, 14), (81, 16),
+               (58, 16), (42, 13), (31, 12), (24, 14)], fill=(141, 160, 165))
+    d.polygon([(22, 20), (36, 21), (57, 21), (82, 19), (90, 22), (86, 24), (64, 25),
+               (44, 28), (31, 28), (24, 26)], fill=(42, 54, 62))
+    for x, top, bottom in ((27, 7, 28), (62, 11, 25), (82, 10, 26)):
+        d.rectangle((x, top, x + 4, bottom), fill=(135, 104, 67))
+        d.line((x, top, x + 4, top), fill=(205, 171, 111))
+        d.line((x + 4, top + 1, x + 4, bottom), fill=(76, 61, 52))
+    d.line((92, 12, 92, 24), fill=(10, 14, 19), width=2)
+    d.ellipse((41, 11, 55, 25), fill=ink)
+    d.ellipse((43, 13, 53, 23), fill=(148, 116, 76))
+    d.rectangle((46, 15, 49, 18), fill=(226, 195, 131))
+    barrel = barrel.resize((124, 50), Image.Resampling.NEAREST)
+    d = ImageDraw.Draw(barrel)
+    d.polygon([(101, 12), (109, 7), (119, 7), (123, 12), (123, 36), (120, 41),
+               (110, 42), (102, 38)], fill=ink)
+    d.polygon([(104, 14), (111, 10), (118, 10), (119, 14), (119, 35), (116, 38),
+               (110, 39), (104, 36)], fill=(79, 95, 102))
+    d.line((108, 14, 114, 12, 117, 12), fill=(177, 191, 188), width=2)
+    d.ellipse((115, 13, 122, 36), fill=(12, 18, 23))
+    d.line((117, 34, 120, 34), fill=(119, 138, 140))
+    d.line((68, 19, 76, 20), fill=(171, 181, 177))
+    d.line((88, 20, 96, 21), fill=(171, 181, 177))
+    frames = [barrel]
+    for setback in (9, 8, 5, 3, 1):   # 발사 직후 뒤로 밀렸다가 앞으로 돌아온다
+        frame = Image.new('RGBA', barrel.size, CLEAR)
+        frame.paste(barrel, (-setback, 0))
+        frames.append(frame)
+    save(make_sheet([frames], barrel.width, barrel.height), 'wall_cannon_barrel.png')
+
+    mount = Image.new('RGBA', (76, 78), CLEAR)
+    d = ImageDraw.Draw(mount)
+    wood_dark, wood, wood_light = (73, 47, 35), (137, 91, 58), (188, 134, 82)
+    d.polygon([(6, 62), (13, 57), (21, 57), (29, 19), (30, 9), (45, 9), (46, 19),
+               (57, 57), (65, 57), (70, 63), (70, 73), (6, 73)], fill=ink)
+    d.polygon([(16, 61), (31, 19), (38, 17), (31, 43), (25, 61)], fill=wood)
+    d.polygon([(17, 59), (32, 20), (35, 20), (22, 59)], fill=wood_light)
+    d.polygon([(47, 22), (58, 62), (50, 65), (38, 27)], fill=wood_dark)
+    d.line((46, 26, 55, 59), fill=wood_light, width=2)
+    d.rectangle((32, 12, 44, 64), fill=wood)
+    d.rectangle((33, 13, 35, 58), fill=wood_light)
+    d.rectangle((41, 19, 44, 60), fill=wood_dark)
+    d.polygon([(22, 34), (28, 31), (52, 49), (48, 55)], fill=ink)
+    d.polygon([(24, 34), (28, 33), (50, 49), (48, 53)], fill=wood)
+    d.line((28, 34, 48, 49), fill=wood_light)
+    d.rectangle((12, 59, 64, 67), fill=wood)
+    d.line((13, 59, 63, 59), fill=wood_light, width=2)
+    d.line((14, 65, 63, 65), fill=wood_dark, width=2)
+    d.rectangle((8, 68, 67, 71), fill=(66, 77, 82))
+    for x, y in ((36, 22), (26, 35), (46, 48), (19, 62), (57, 62)):
+        d.rectangle((x, y, x + 2, y + 2), fill=(211, 186, 129))
+    save(mount, 'wall_cannon_mount.png')
+
+    flash = Image.new('RGBA', (64, 48), CLEAR)
+    d = ImageDraw.Draw(flash)
+    d.polygon([(4, 18), (16, 16), (20, 6), (29, 15), (47, 3), (41, 16),
+               (60, 12), (50, 23), (63, 28), (43, 30), (48, 42), (31, 34),
+               (20, 45), (17, 31), (4, 29)], fill=(225, 96, 32, 220))
+    d.polygon([(4, 20), (18, 18), (25, 12), (32, 18), (50, 14), (43, 23),
+               (55, 27), (40, 29), (34, 35), (26, 30), (19, 35), (15, 28),
+               (4, 27)], fill=(255, 175, 64, 245))
+    d.polygon([(4, 22), (21, 20), (29, 16), (34, 22), (43, 20), (37, 26),
+               (28, 30), (20, 26), (4, 25)], fill=(255, 243, 192))
+    save(flash, 'wall_cannon_flash.png')
+
+    ball = Image.new('RGBA', (22, 22), CLEAR)
+    d = ImageDraw.Draw(ball)
+    d.ellipse((1, 1, 20, 20), fill=ink)
+    d.ellipse((3, 3, 18, 18), fill=(53, 66, 75))
+    d.pieslice((3, 3, 18, 18), 170, 300, fill=(113, 131, 140))
+    d.rectangle((6, 5, 10, 7), fill=(179, 194, 191))
+    save(ball, 'wall_cannon_ball.png')
+
+
 def make_effects():
     def soft(size, col, power=1.6):
         img = Image.new('RGBA', (size, size), CLEAR)
@@ -1790,7 +1876,23 @@ def make_backgrounds():
     save(vig, 'vignette.png')
 
 
+def make_gas_pickup():
+    """PixelLab 원본의 투명 여백을 줄여 게임에 쓸 크기로 맞춘다."""
+    path = os.path.join(OUT, 'items_src', 'gas_canister.png')
+    with Image.open(path) as source:
+        source = source.convert('RGBA')
+    item = source.crop(source.getchannel('A').getbbox())
+    size = max(item.size) + 2
+    sprite = Image.new('RGBA', (size, size), CLEAR)
+    sprite.paste(item, ((size - item.width) // 2, (size - item.height) // 2))
+    save(sprite, 'gas_canister.png')
+
+
 if __name__ == '__main__':
+    if '--armor-motion' in sys.argv[1:]:
+        from make_bosses import build_armor_motion
+        build_armor_motion()
+        sys.exit(0)
     os.makedirs(OUT, exist_ok=True)
     make_ally()
     make_giants()
@@ -1799,7 +1901,12 @@ if __name__ == '__main__':
     make_story_props()
     make_lanes()
     make_buildings()
+    make_wall_cannon()
     make_effects()
+    make_gas_pickup()
     for k in range(len(SKIES)):
         make_sky(k)
     make_backgrounds()
+    if os.path.isdir(os.path.join(OUT, 'boss', 'armor_motion_src')):
+        from make_bosses import build_armor_motion
+        build_armor_motion()

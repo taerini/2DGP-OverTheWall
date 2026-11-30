@@ -1,7 +1,7 @@
 """PixelLab 거인 시트 합치기 (왼쪽을 보는 거인 프레임을 줄마다 골라 한 장으로 붙인다).
 
 PixelLab 에서 만든 거인 프레임을 resource/<거인>_src/<동작>/west/ 에 받아 두고,
-아래 GIANTS 설정대로 줄마다 프레임을 골라 붙인다. 그림은 고치지 않는다.
+아래 GIANTS 설정대로 줄마다 프레임을 골라 붙인다. 여성형의 내려치기는 PixelLab 전신 프레임을 사용한다.
 - 칸 크기(cell)·발바닥 높이(foot)는 거인마다 정한다. 발바닥이 칸 아래 BASE(4) 위에 오도록 놓고, 칸 밖으로 나간 부분은 자른다.
 - 목덜미 좌표: 걷기 첫 프레임의 머리를 본으로 잡고, 프레임마다 머리 위치를 찾아 그만큼 옮긴다.
   엎드린 death 뒤쪽 프레임은 머리가 누워서 따로 정한다.
@@ -15,11 +15,13 @@ PixelLab 에서 만든 거인 프레임을 resource/<거인>_src/<동작>/west/ 
 (필요: pillow, numpy)
 """
 import json
+import math
 import os
 import sys
+from functools import cache
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'resource')
@@ -105,7 +107,7 @@ GIANTS = {
     # grab 은 돌려차기. 보스 공격 줄: kick 돌려차기, roar 포효, swing 주먹에 쥔 와이어로 병사를 빙빙 돌리며 걸음.
     # death2 = 무릎 꿇기 6 + 고꾸라짐(collapse) 0·2·3·4·5·7·8
     'female': dict(
-        src='giant_female2_src', out='giant_female', height=252.0, cell=264, foot=254,   # 머리가 그림 맨 위까지 닿아 칸을 조금 키웠다
+        src='giant_female2_src', out='giant_female', height=252.0, cell=296, foot=254,   # 머리 위로 주먹이 올라갈 여유
         head_box=(101, 2, 143, 42), nape_pt=(133, 45),
         rows=[
             ('walk',  'walk',   [1, 2, 3, 4, 5, 6, 7, 8]),
@@ -116,9 +118,11 @@ GIANTS = {
             ('run',   'run',    [1, 2, 3, 4, 5, 6, 7, 8]),
             ('kick',  'kick',   [1, 2, 3, 4, 5, 6, 7, 8]),
             ('roar',  'roar',   [1, 2, 3, 4, 5, 6, 7, 8]),
-            ('swing', 'swingwalk', [3, 4, 5, 6, 7, 8]),   # 팔꿈치를 굽혀(바벨 든 자세) 주먹을 가슴 앞에 쥔 채 걷는다. 와이어와 매달린 병사는 게임에서 주먹을 중심으로 세로 원을 그리며 그린다
+            ('swing', 'swingwalk', [3, 4, 5, 6, 7, 8]),
+            ('slam',  'slam',   list(range(12))),
+            ('sit',   'sit',    [0, 1, 2, 3, 4, 5, 6, 7]),   # 붙잡혀 힘이 빠짐: 다리가 풀려 털썩 엉덩이를 바닥에 대고 무릎을 세워 앉아 허리를 숙이고 고개를 떨군다 (뼈대를 직접 짜서 만들었다)   # 팔꿈치를 굽혀(바벨 든 자세) 주먹을 가슴 앞에 쥔 채 걷는다. 와이어와 매달린 병사는 게임에서 주먹을 중심으로 세로 원을 그리며 그린다
         ],
-        lying={5, 6, 7}, lying_nape=(46, 10), blend={4: (3, 5)}),
+        raw_rows={'slam': 284}, lying={5, 6, 7}, lying_nape=(46, 10), blend={4: (3, 5)}),
     # 짐승 거인 (돌 던지는 거인 보스): 털북숭이 유인원 몸, 긴 팔, 짧은 뿔
     # 거인화한 주인공 (거인화 스킬, 여성형 거인과 같은 키): 헝클어진 검은 머리, 뺨까지 드러난 이빨, 권투 자세.
     # Q 주먹(punch), W 발차기(kick), 변신 직후 포효(roar). 죽는 줄은 없다
@@ -133,6 +137,35 @@ GIANTS = {
             ('roar',  'roar',  [1, 2, 3, 4, 5, 6, 7, 8]),
         ],
         lying=set(), lying_nape=(0, 0), blend={}),
+    # 짐승 거인 (새 그림, 4판 보스): 작은 수염 난 사람 얼굴, 거대한 통몸, 아주 긴 팔. 칸 아래쪽에 70% 크기로 그려 팔을 들어도 안 잘린다.
+    # grab = 투구, sweep = 팔 휘두르기, death = 고꾸라짐 (5번은 발이 칸 밖이라 뺐다)
+    'beast2': dict(
+        src='giant_beast4_src', out='giant_beast2', height=184.0, cell=256, foot=252,
+        head_box=(110, 72, 142, 104), nape_pt=(138, 104),
+        rows=[
+            ('walk',  'walk',   [0, 1, 2, 3, 4, 5, 6, 7]),
+            ('grab',  'throw4', [0, 1, 2, 3, 4, 5, 6, 7]),
+            ('sweep', 'sweep',  list(range(10))),
+            ('kneel', 'kneel',  [0, 1, 2, 3, 4]),
+            ('death', 'down',   [0, 1, 2, 3, 4, 6, 7]),
+            ('guard', 'idle',   [0, 2]),
+            ('run',   'walk',   [0, 1, 2, 3, 4, 5, 6, 7]),
+        ],
+        lying={5, 6}, lying_nape=(30, 10), blend={}, ground_all=True),
+    # 초대형 거인 (새 그림, 4판 마지막 보스): 근육만 있는 몸, 아주 작은 머리.
+    # walk = 증기를 뿜을수록 점점 마르는 21장 (게임이 남은 체력으로 장을 고른다), kneel·death = 무릎 꿇고 고꾸라짐
+    'colossal2': dict(
+        src='giant_colossal_src', out='giant_colossal2', height=249.0, cell=256, foot=254,
+        head_box=(108, 4, 136, 32), nape_pt=(132, 38),
+        rows=[
+            ('walk',  'thinning3', list(range(21))),
+            ('grab',  'thinning3', [0, 0]),
+            ('kneel', 'collapse4', [0, 2, 4, 6]),
+            ('death', 'collapse4', [4, 5, 6, 7, 8, 9, 10, 11, 12]),
+            ('guard', 'thinning3', [0, 0]),
+            ('run',   'thinning3', [0, 0]),
+        ],
+        lying={5, 6, 7, 8}, lying_nape=(40, 10), blend={}, ground_all=True),
     'beast': dict(
         src='giant_beast_src', out='giant_beast_px', height=86.0,
         head_box=(40, 19, 74, 47), nape_pt=(68, 40),
@@ -170,10 +203,93 @@ GROUND_ROWS = {'death'}          # 바닥에 붙여 놓을 줄 (떠 있는 프�
 
 
 def frame(src, folder, i):
+    if folder == 'slam':
+        return female_slam(src, i)
+    if folder == 'sweep':
+        return beast_sweep(src, i)
     if folder.startswith('fold:'):
         _, base, n = folder.split(':')
         return fold_legs(frame(src, base, int(n)), i)
-    return Image.open(os.path.join(OUT, src, folder, 'west', 'frame_%03d.png' % i)).convert('RGBA')
+    path = os.path.join(OUT, src, folder, 'west', 'frame_%03d.png' % i)
+    if not os.path.exists(path):                 # 뼈대 애니메이션으로 받은 동작은 west 폴더 없이 바로 프레임
+        path = os.path.join(OUT, src, folder, 'frame_%03d.png' % i)
+    return Image.open(path).convert('RGBA')
+
+
+# 왼팔을 오른쪽 위에서 접었다가 왼쪽 아래로 쓸어낸다. 팔꿈치, 손, 상체 기울기 순서다.
+BEAST_SWEEP_POSES = (
+    ((154, 155), (152, 213), 0),
+    ((172, 128), (184, 93), 7),
+    ((181, 109), (197, 72), 10),
+    ((173, 99), (181, 61), 8),
+    ((150, 97), (124, 80), 2),
+    ((125, 120), (88, 105), -7),
+    ((115, 112), (66, 157), -13),
+    ((111, 140), (90, 192), -9),
+    ((142, 162), (125, 210), -3),
+    ((154, 155), (152, 213), 0),
+)
+
+
+def swing_limb(art, source_start, source_end, start, end, canvas):
+    """텍스처의 뼈 축을 원근 길이에 맞추고, 팔 두께는 살려서 배치한다."""
+    sx, sy = source_end[0] - source_start[0], source_end[1] - source_start[1]
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    source_length, length = math.hypot(sx, sy), math.hypot(dx, dy)
+    factor = source_length / length
+    sx, sy = sx / source_length, sy / source_length
+    dx, dy = dx / length, dy / length
+    a, b = sx * factor * dx + sy * dy, sx * factor * dy - sy * dx
+    d, e = sy * factor * dx - sx * dy, sy * factor * dy + sx * dx
+    c = source_start[0] - a * start[0] - b * start[1]
+    f = source_start[1] - d * start[0] - e * start[1]
+    return art.transform(canvas, Image.Transform.AFFINE, (a, b, c, d, e, f),
+                         resample=Image.Resampling.NEAREST)
+
+
+def beast_sweep(src, i):
+    body = frame(src, 'idle', 0)
+    if i in (0, len(BEAST_SWEEP_POSES) - 1):
+        return body
+    # 대기 자세에서 앞팔을 지우고, 원본의 위팔과 아래팔을 팔꿈치에서 겹친다.
+    shoulder = (148, 112)
+    mask = Image.new('L', body.size, 255)
+    ImageDraw.Draw(mask).polygon(
+        [(153, 119), (148, 126), (151, 142), (148, 180), (147, 227),
+         (180, 227), (180, 115), (162, 115)], fill=0)
+    body.putalpha(ImageChops.multiply(body.getchannel('A'), mask))
+    source = frame(src, 'throw4', 3)
+    elbow, hand, lean = BEAST_SWEEP_POSES[i]
+    upper = swing_limb(source.crop((61, 96, 118, 125)), (51, 12), (5, 13), shoulder, elbow, body.size)
+    forearm = swing_limb(source.crop((9, 96, 74, 125)), (57, 13), (9, 17), elbow, hand, body.size)
+    arm = Image.alpha_composite(upper, forearm)
+    pose = Image.alpha_composite(arm, body) if i < 3 else Image.alpha_composite(body, arm)
+    # 발 위치를 고정한 채 어깨를 뒤로 젖혔다가 앞으로 싣는다.
+    shear = lean / (254 - shoulder[1])
+    return pose.transform(pose.size, Image.Transform.AFFINE, (1, shear, -254 * shear, 0, 1, 0),
+                          resample=Image.Resampling.NEAREST)
+
+
+# PixelLab 전신 원본에서 잰 프레임별 주먹 중심. 원본 256px 칸의 좌표다.
+SLAM_FISTS = (
+    (122, 142), (88, 81), (156, 60), (140, 21), (109, 15), (68, 23),
+    (52, 45), (51, 87), (62, 122), (69, 128), (77, 119), (129, 142),
+)
+SLAM_CROP = (23, 5, 233, 242)
+SLAM_SIZE = (256, 289)
+
+
+@cache
+def slam_sheet(src):
+    with Image.open(os.path.join(OUT, src, 'slam', 'pixellab.png')) as im:
+        return im.convert('RGBA')
+
+
+def female_slam(src, i):
+    """기본 스프라이트의 크기로 되돌리고 머리 위 공간을 남긴다."""
+    left, top, right, bottom = SLAM_CROP
+    x = i * 256
+    return slam_sheet(src).crop((x + left, top, x + right, bottom)).resize(SLAM_SIZE, Image.NEAREST)
 
 
 NECK_Y = 74      # 수박 거인: 서 있는 그림에서 수박과 덩굴 몸이 나뉘는 높이 (그림 px)
@@ -261,6 +377,13 @@ def build(g):
             cellim = Image.new('RGBA', (CELL, CELL), (0, 0, 0, 0))
             cellim.paste(im, (ox, oy), im)          # 빈 칸에 붙이므로 그대로 옮겨진다. 칸 밖은 잘린다
             sheet.alpha_composite(cellim, (c * CELL, r * CELL))
+            if name == 'slam':
+                fx, fy = SLAM_FISTS[i]
+                left, top, right, bottom = SLAM_CROP
+                fx = (fx - left) * im.width / (right - left)
+                fy = (fy - top) * im.height / (bottom - top)
+                meta.setdefault('slam_fist', []).append(
+                    [round(fx + ox - CELL / 2, 2), round(CELL - BASE - fy - oy, 2)])
             if name == 'death' and i in g['lying'] and g.get('lying_from') == 'right':
                 # 머리가 오른쪽에 누운 그림: 그림 오른쪽 아래에서 잰다
                 nx, ny = bb[2] + g['lying_nape'][0], bb[3] + g['lying_nape'][1]
