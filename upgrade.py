@@ -4,7 +4,7 @@ import game_world
 import play_mode
 from ally import Levi, Mikasa
 from cannon import Cannon, CartCannon
-from config import LAYER_ALLY, LAYER_BUILDING, DEMO_CARDS
+from config import LAYER_ALLY, LAYER_BUILDING, LAYER_WALL_CANNON, DEMO_CARDS, GAS_CARD_AMOUNT
 
 
 def blade(p):
@@ -15,9 +15,8 @@ def gas_save(p):
     p.gas_cost *= 0.75
 
 
-def gas_tank(p):
-    p.gas_max += 35
-    p.gas = p.gas_max
+def gas_supply(p):
+    p.gas += GAS_CARD_AMOUNT
 
 
 def wire(p):
@@ -52,7 +51,7 @@ def ally_heal(p):
 
 
 def cannon(p):
-    game_world.add_object(Cannon(play_mode.cannons), LAYER_BUILDING)
+    game_world.add_object(Cannon(play_mode.cannons), LAYER_WALL_CANNON)
     play_mode.cannons += 1
 
 
@@ -70,6 +69,13 @@ def tornado(p):
     p.has_tornado = True
 
 
+def thunder_spear(p):
+    p.has_spear = True
+
+
+SPEAR_CARD = ('뇌창 (E)', 'E 장착 · 마우스로 조준 · 좌클릭 발사 · 우클릭 와이어', thunder_spear, 1, None)
+
+
 def titan(p):
     p.has_titan = True
 
@@ -77,6 +83,15 @@ def titan(p):
 def bandage(p):
     p.max_hp += 10
     p.hp = p.max_hp
+
+
+def at_wall():
+    """벽을 지키는 판에서 성 대포와 벽 보수 카드가 나온다."""
+    return not play_mode.wall.away
+
+
+def can_siege():
+    return at_wall() and not getattr(play_mode.fortress, 'hidden', False)
 
 
 def has_allies():
@@ -92,41 +107,63 @@ def unique(cls):
     return lambda: ally_count() + 1 <= MAX_ALLIES and not any(type(a) is cls for a in game_world.objects(LAYER_ALLY))
 
 
+def can_summon_levi():
+    return getattr(play_mode.stage, 'allow_levi', True) and unique_levi()
+
+
+def can_summon_mikasa():
+    return getattr(play_mode.stage, 'mikasa_unlocked', True) and unique_mikasa()
+
+
+unique_levi = unique(Levi)
+unique_mikasa = unique(Mikasa)
+
+
 # (이름, 설명, 적용 함수, 최대 횟수, 나올 조건)
 UPGRADES = [
     ('칼날 강화', '공격력 +15%', blade, 9, None),
     ('가스 절약', '와이어 가스 소모 -25%', gas_save, 3, None),
-    ('가스통 확장', '최대 가스 +35, 가득 채움', gas_tank, 5, None),
+    ('가스 보급', f'보유 가스 +{GAS_CARD_AMOUNT:g}', gas_supply, 5, None),
     ('와이어 강화', '감는 속도 +30%', wire, 4, None),
-    ('동료: 리바이', '작은 거인의 목덜미를 벤다. 큰 거인은 발목을 베어 주저앉힌다', levi, 1, unique(Levi)),
-    ('동료: 미카사', '목 높이로 돌진하며 작은 거인을 최대 3마리 벤다', mikasa, 1, unique(Mikasa)),
-    ('동료 치료', '모든 동료 체력 회복, 최대 체력 +2, 후퇴한 동료 즉시 복귀', ally_heal, 3, has_allies),
-    ('성 대포', '우리 벽 위에 대포 1문. 벽에 가까운 거인을 자동 포격', cannon, 4, None),
-    ('수레 대포', '전장으로 밀고 나가 거인을 쏘고, 끝내 적 요새를 포격한다', cart, 3, None),
-    ('벽 보수', '우리 벽 내구도 +35', repair, 99, None),
-    ('회오리 베기 (W)', '거인 발목 앞에서 목 높이까지 회오리처럼 솟아올라 목덜미를 벤다', tornado, 1, None),
+    ('동료: 리바이', '앞장서서 달리며 가까운 거인의 목덜미를 벤다', levi, 1, can_summon_levi),
+    ('동료: 미카사', '주인공 곁의 거인을 하나씩 골라 쓰러뜨린다', mikasa, 1, can_summon_mikasa),
+    ('동료 치료', '모든 동료 체력 회복, 최대 체력 +20, 쓰러진 동료 즉시 복귀', ally_heal, 3, has_allies),
+    ('성 대포', '성벽 위에 대포 1문. 가까운 거인을 1초에 한 발씩 자동 포격', cannon, 4, at_wall),
+    ('수레 대포', '전장으로 밀고 나가 거인을 쏘고, 끝내 적 요새를 포격한다', cart, 3, can_siege),
+    ('벽 보수', '우리 벽 내구도 +35', repair, 99, at_wall),
+    ('회오리 베기 (W)', '발목 앞이나 무릎 꿇은 거인의 목 높이에서 회오리로 목덜미를 벤다', tornado, 1,
+     lambda: not play_mode.player.has_tornado),
     ('붕대', '체력 모두 회복, 최대 체력 +10', bandage, 2, None),
-    ('거인화 (E)', '손을 깨물어 20초 동안 거인이 된다. Q 주먹 · W 발차기. 다시 쓰려면 30초', titan, 1, None),
+    ('거인화 (E)', '손을 깨물어 20초 동안 거인이 된다. Q 주먹 · W 발차기. 다시 쓰려면 30초', titan, 1,
+     lambda: not play_mode.player.titan_locked),
 ]
 
 taken = {}
 rolls = 0           # 이번 판에 카드를 몇 번 뽑았나
+mikasa_shown = False
 
 
 def reset():
-    global rolls
+    global rolls, mikasa_shown
     taken.clear()
     rolls = 0
+    mikasa_shown = False
 
 
 def roll():
-    """카드 3장. 시연용으로 DEMO_CARDS 에 정해 둔 카드는 그 차례에 반드시 끼워 넣는다"""
-    global rolls
+    """카드 세 장을 뽑고, 숲에서 미카사가 합류할 수 있게 되면 한 번은 반드시 보여 준다."""
+    global rolls, mikasa_shown
+    if getattr(play_mode.stage, 'mode', None) == 'armor' and not play_mode.player.has_spear:
+        return [SPEAR_CARD]
     pool = [u for u in UPGRADES if taken.get(u[0], 0) < u[3] and (u[4] is None or u[4]())]
-    must = [u for u in pool if rolls < len(DEMO_CARDS) and u[0] == DEMO_CARDS[rolls]]
+    first_mikasa = getattr(play_mode.stage, 'mikasa_unlocked', False) and not mikasa_shown
+    must = [u for u in pool if (rolls < len(DEMO_CARDS) and u[0] == DEMO_CARDS[rolls])
+            or (first_mikasa and u[2] is mikasa)]
     rolls += 1
     rest = [u for u in pool if u not in must]
     picks = must + random.sample(rest, min(3 - len(must), len(rest)))
+    if any(u[2] is mikasa for u in picks):
+        mikasa_shown = True
     random.shuffle(picks)
     return picks
 

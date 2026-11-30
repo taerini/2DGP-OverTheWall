@@ -9,7 +9,6 @@ from config import *
 from projectile import CannonBall
 
 RANGE = 1100.0
-RELOAD = 2.4
 
 CART_HP = 12
 CART_SPEED = 95.0           # 맵이 길어서, 부서져 벽에서 다시 나와도 전선까지 금방 복귀하게
@@ -24,34 +23,55 @@ class Cannon:
     """우리 벽 위에 놓이는 성 대포. 벽에 가까운 거인을 자동으로 쏜다."""
 
     def __init__(self, index):
-        self.image = render.image('cannon.png')
-        self.x = WALL_X - 6
-        self.y = 300 + index * 95
+        self.barrel = render.image('wall_cannon_barrel.png', pixel=True)
+        self.mount = render.image('wall_cannon_mount.png', pixel=True)
+        self.x = WALL_CANNON_FIRST_X - index * WALL_CANNON_SPACING
+        self.y = WALL_CANNON_PIVOT_Y
         self.angle = 0.0
-        self.reload = 0.5 + index * 0.4
+        self.reload = 0.25 + index * 0.15
+        self.recoil_t = 0.0
 
     def update(self, dt):
         self.reload -= dt
+        self.recoil_t = max(0.0, self.recoil_t - dt)
         target, best = None, RANGE
         for g in play_mode.giants():
-            if g.alive() and g.x - WALL_X < best:
-                target, best = g, g.x - WALL_X
+            distance = g.x - WALL_X
+            if g.alive() and 0 <= distance < best:
+                target, best = g, distance
         if target is None:
+            self.reload = max(0.0, self.reload)
             return
-        tx, ty = target.x + target.dir * target.speed * 0.4, target.y + target.size * 0.6
+        tx = max(WALL_X, target.x + target.dir * target.speed * 0.4)
+        ty = target.y + target.size * 0.6
         self.angle = math.atan2(ty - self.y, tx - self.x)
-        if self.reload <= 0:
-            self.reload = RELOAD
-            mx, my = self.x + math.cos(self.angle) * 22, self.y + math.sin(self.angle) * 22
-            game_world.add_object(CannonBall(mx, my, tx, ty), LAYER_PROJECTILE)
-            effect.burst(mx, my, 4, (230, 220, 210), 18, 60)
+        if self.reload <= 1e-9:
+            self.reload += WALL_CANNON_RELOAD
+            self.recoil_t = WALL_CANNON_RECOIL_TIME
+            dx, dy = math.cos(self.angle), math.sin(self.angle)
+            mx = self.x + dx * WALL_CANNON_MUZZLE
+            my = self.y + dy * WALL_CANNON_MUZZLE
+            game_world.add_object(CannonBall(mx, my, tx, ty, from_wall=True), LAYER_PROJECTILE)
+            effect.add(effect.Puff(mx + 9 * dx, my + 9 * dy, (176, 164, 148), 44, 0.55,
+                                   85 * dx, 85 * dy + 50, 0.9))
+            effect.add(effect.CannonFlash(mx, my, self.angle, WALL_CANNON_FLASH_TIME))
+            effect.burst(mx, my, 9, (255, 174, 86), 22, 155)
 
     def draw(self):
-        if not camera.visible(self.x - 30, self.x + 30):
+        half_frame = WALL_CANNON_FRAME_W / 2
+        if not camera.visible(self.x - half_frame, self.x + half_frame):
             return
         sx, sy = camera.to_screen(self.x, self.y)
-        render.rect(sx - 14, sy - 12, sx + 16, sy - 4, (20, 22, 26))
-        self.image.composite_draw(self.angle, '', sx, sy)
+        self.mount.draw(sx, sy - WALL_CANNON_MOUNT_DROP)
+        frame, angle = 0, self.angle
+        if self.recoil_t > 0:
+            k = self.recoil_t / WALL_CANNON_RECOIL_TIME
+            last = self.barrel.w // WALL_CANNON_FRAME_W - 1
+            frame = min(last, 1 + int((1 - k) * last))
+            angle += math.copysign(WALL_CANNON_RECOIL_PITCH * k ** 2, math.cos(self.angle))
+        self.barrel.clip_composite_draw(frame * WALL_CANNON_FRAME_W, 0,
+                                        WALL_CANNON_FRAME_W, self.barrel.h, angle, '', sx, sy,
+                                        WALL_CANNON_FRAME_W, self.barrel.h)
 
 
 class CartCannon:

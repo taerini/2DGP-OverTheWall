@@ -19,6 +19,17 @@ COL_GAS = (170, 225, 255)        # 가스
 COL_WALL = (150, 190, 215)       # 성벽
 COL_WARN = (238, 200, 64)
 COL_DANGER = (232, 64, 56)
+GAS_GLASS_BODY = (
+    '...OOOO...',
+    '...OCCO...',
+    '...OCCO...',
+    '..OCCCCO..',
+    '.OLiiiiRO.',
+) + ('OLiiiiiiRO',) * 15 + (
+    '.OOLLLROO.',
+    '..OOOOOO..',
+)
+GAS_GLASS_COLORS = {'O': (25, 39, 48), 'C': (130, 151, 159), 'L': (174, 217, 227), 'R': (101, 150, 166)}
 
 
 def level_col(k, base):
@@ -44,7 +55,7 @@ class Hud:
         self.sub = ''
         self.msg_t = 0.0
         self.msg = ''
-        self.icon_wall = self.icon_gas = None
+        self.icon_wall = None
         self.key_glow = {'Q': 0.0, 'W': 0.0, 'E': 0.0}    # 1 이면 또렷, 0 이면 흐림
         self.had_tornado = False
         self.ghost = 1.0                        # 깎이기 전 체력 비율 (하얗게 남는 부분)
@@ -84,20 +95,23 @@ class Hud:
         render.rect(x - 1, y - 1, x + w + 1, y + h + 1, back, 170)
         render.rect(x, y, x + w * max(0.0, min(1.0, k)), y + h, col, 235)
 
-    def draw(self):
+    def draw(self, wall_counts=None):
         p = play_mode.player
         wall = play_mode.wall
         self.draw_low_hp(p)
-        # 왼쪽 위 (패널 없이 작게): 둥근 가스 게이지 + 그 옆에 생명 게이지 + 그 아래 우리 벽
+        # 왼쪽 위: 생명 게이지와 가스통 수·잔량
+        self.draw_gas(p)
         if self.icon_wall is None:
             self.icon_wall = render.image('ui_wall.png', pixel=True)
-        k = p.gas / p.gas_max
-        render.pixel_orb(46, SCREEN_H - 46, k, level_col(k, COL_GAS), u=3)
         k = p.hp / p.max_hp
         render.pixel_gauge(78, SCREEN_H - 40, HP_W, k, level_col(k, COL_HP), ghost=self.ghost, u=2, h=6)
         k = wall.hp / wall_mod.MAX_HP
         self.icon_wall.draw(90, SCREEN_H - 66, 16, 16)
         render.pixel_bar(102, SCREEN_H - 72, WALL_SEGS, k, level_col(k, COL_WALL), u=2, seg_w=3, seg_h=2)
+        if wall_counts is not None:
+            approaching, attacking = wall_counts
+            color = (255, 165, 135) if attacking else (225, 231, 239)
+            render.text(f'벽으로 접근 중 {approaching} · 공격 중 {attacking}  [Tab]', 202, SCREEN_H - 66, 14, color)
 
         self.draw_skills()
         self.draw_boss()
@@ -105,7 +119,7 @@ class Hud:
             p.draw_escape(*camera.to_window(p.x, p.y))
 
         # 벽 경고
-        if wall.hit_t < 0.6 and p.x > WALL_X + 1300:
+        if wall_counts is not None and wall_counts[1] and p.x > WALL_X + 1300:
             a = 0.5 + 0.5 * math.sin(self.time * 12)
             render.rect(0, 0, 8, SCREEN_H, (255, 60, 40), 160 * a)
             render.text('◀ 벽이 공격받고 있다!', 20, 380, 20, (255, 120, 100), alpha=0.6 + 0.4 * a)
@@ -116,6 +130,18 @@ class Hud:
             render.text(self.sub, SCREEN_W / 2, 422, 18, (220, 220, 220), 'center', alpha=a)
         if self.msg_t > 0:
             render.text(self.msg, SCREEN_W / 2, 560, 20, (255, 210, 150), 'center', alpha=min(1.0, self.msg_t))
+
+    def draw_gas(self, p):
+        total = max(0.0, p.gas) / GAS_CANISTER_CAPACITY
+        count = math.ceil(total)
+        remaining = total - (count - 1) if count else 0.0
+        x, y, u = 24, SCREEN_H - 70, 2
+        # 빈 칸은 투명하게 두고 병 바닥부터 흰색으로 채운다.
+        render.pixel_map(GAS_GLASS_BODY, x, y, u, GAS_GLASS_COLORS)
+        filled = round(remaining * 16)
+        if filled:
+            render.pixel_map(GAS_GLASS_BODY[-(filled + 2):], x, y, u, {'i': (255, 255, 255)})
+        render.text(f'x{count}', 50, y + 20, 18, level_col(total, COL_GAS))
 
     def draw_low_hp(self, p):
         """생명이 적으면 화면 가장자리가 붉게 맥박친다"""
@@ -166,21 +192,27 @@ class Hud:
 
     def draw_skills(self):
         p = play_mode.player
-        names = (('Q', '베기', 0.35), ('W', '회오리', max(0.01, p.tornado_cd)), ('E', '거인화', 30.0))
+        armor_fight = hasattr(play_mode.stage, 'toggle_spear')
+        e_name = ('뇌창 넣기' if p.spear_equipped else '뇌창 장착') if armor_fight else '거인화'
+        names = (('Q', '베기·우클릭', 0.35),
+                 ('W', '회오리', max(0.01, p.tornado_cd)), ('E', e_name, 30.0))
         # 왼쪽 아래 구석의 작은 픽셀 키캡 + 아래 이름.
         # 쓸 수 있음: 밝은 키캡과 이름 / 재사용 대기: 어두운 키캡이 아래부터 덮이고 남은 초 / 아직 못 얻음: 자물쇠만 (글자·이름 없음)
         for i, (k, name, full) in enumerate(names):
             x = 16 + i * 52
             y = 24
-            locked = (k == 'W' and not p.has_tornado) or (k == 'E' and not p.has_titan)
+            unlocked_e = p.has_spear if armor_fight else p.has_titan
+            locked = ((k in ('Q', 'W') and p.spear_equipped) or (k == 'W' and not p.has_tornado)
+                      or (k == 'E' and not unlocked_e))
             if locked:
                 render.pixel_key(x, y, k, False, u=2, alpha=0.9, locked=True)
                 continue
-            ready = p.cool[k] <= 0
+            cooldown = 0.0 if k == 'E' and armor_fight else p.cool[k]
+            ready = cooldown <= 0
             a = 1.0 if ready else 0.75
-            render.pixel_key(x, y, k, ready, p.cool[k] / full if p.cool[k] > 0 else 0.0, u=2, alpha=a)
-            if not ready and p.cool[k] >= 1.0:
-                render.text(f'{p.cool[k]:.0f}', x + 20, y + 22, 13, (255, 230, 200), 'center')   # 남은 초
+            render.pixel_key(x, y, k, ready, cooldown / full, u=2, alpha=a)
+            if not ready and cooldown >= 1.0:
+                render.text(f'{cooldown:.0f}', x + 20, y + 22, 13, (255, 230, 200), 'center')   # 남은 초
             col = (250, 244, 228) if ready else (130, 128, 124)
             render.text(name, x + 20, y - 11, 11, col, 'center', alpha=a)
 
@@ -202,7 +234,12 @@ class Hud:
         render.text(boss.boss or boss.mid, SCREEN_W / 2, SCREEN_H - 30, 17, (255, 220, 200), 'center')
         render.pixel_gauge(x0, SCREEN_H - 62, n, k, (220, 80, 60), ghost=self.boss_ghost, u=u, h=5)
         tip = None
-        if boss.armor > 0:
+        if boss.kind == 'armor_boss':
+            if boss.armor:
+                tip = f'갑옷 {boss.armor} · 몸통의 갑옷에 뇌창'
+            else:
+                tip = '갑옷 파괴'
+        elif boss.armor > 0:
             tip = f'껍질 {boss.armor} · 발목을 베어 껍질을 깨야 목덜미가 통한다'
         elif boss.kind == 'grin':
             tip = '손에 붙잡히면 스페이스 연타로 빠져나온다'

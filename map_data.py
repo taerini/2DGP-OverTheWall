@@ -37,6 +37,13 @@ def build():
                     row.append((x, LANE_Y[i], z))
                 x += rnd.uniform(*ZONES[z]['gap'])   # 들판은 드물고 숲은 빽빽하다
         anchors.append(row)
+    town = next((i for i, zone in enumerate(ZONES) if zone['bg'] == BEAST_TOWN['bg']), None)
+    if town is not None:
+        start = ZONE_STARTS[town]
+        space_beast_anchors(start, start + BEAST_SHOW_X + BEAST_AFTER_SHOW - BEAST_CLEAR)
+    for i in range(FLOORS, FLOORS_MAX):      # 높은 층: 평소에는 길이 없다 (초대형 구간에서 계단을 깐다)
+        lanes.append([])
+        anchors.append([])
 
 
 def segment_at(lane, x):
@@ -46,9 +53,25 @@ def segment_at(lane, x):
     return None
 
 
+def approach_spawn(x, preferred_lane, *, other_lanes=(), skip=(), limit=MAP_W):
+    """화면 밖 x 부터 선호하는 층에서 거인이 출발할 발판을 찾는다."""
+    for lane in (*range(preferred_lane, -1, -1), *other_lanes):
+        if lane in skip:
+            continue
+        if lane == 0:
+            return x, 0
+        for left, right in lanes[lane]:
+            start = max(x, left + GIANT_SPAWN_LANE_PAD)
+            if start > min(limit, x + GIANT_LEAP_GAP + GIANT_SPAWN_LANE_PAD):
+                break
+            if start <= right - GIANT_SPAWN_LANE_PAD:
+                return start, lane
+    return x, 0
+
+
 def landing_lane(x, y_prev, y_now):
     """y_prev → y_now 로 내려오면서 지나친 길 중 가장 높은 것"""
-    for i in range(TOP_FLOOR, -1, -1):
+    for i in range(len(lanes) - 1, -1, -1):
         ly = LANE_Y[i]
         if y_prev >= ly - 0.01 and y_now <= ly and segment_at(i, x):
             return i
@@ -58,16 +81,17 @@ def landing_lane(x, y_prev, y_now):
 def floor_at(y):
     """높이 y 가 몇 층인가 (0~TOP_FLOOR). 길 윗면 사이를 한 층으로 친다 (맨 아래 길 아래는 0층, 맨 위 길 위는 4층)"""
     f = 0
-    for i in range(FLOORS):
+    for i in range(top_floor() + 1):
         if y >= LANE_Y[i]:
             f = i
     return f
 
 
-def find_anchor(px, py, cx, cy, skip=None):
-    """클릭한 높이(cy)가 속한 층의 나무 중, 클릭한 곳(cx)에서 가장 가까운 나무에 건다. 사거리는 없다.
+def find_anchor(px, py, cx, cy, skip=None, near=None):
+    """클릭한 곳 근처의 나무나 살아 있는 거인에게 와이어를 건다.
     거는 높이는 클릭한 높이를 그 나무의 걸 수 있는 범위(길 위 ANCHOR_LOW ~ ANCHOR_H) 안으로 맞춘 곳.
-    주인공 바로 곁(30px 안)의 나무와, skip 으로 받은 나무 (나무 x, 길 y) 는 건너뛴다."""
+    주인공 바로 곁(30px 안)의 나무와, skip 으로 받은 나무 (나무 x, 길 y) 는 건너뛴다.
+    near 를 주면 클릭한 곳에서 가로로 그만큼 안에 있는 나무·거인에만 건다 (아무 데나 눌러 먼 곳으로 날아가지 않게)"""
     best = None
     for ax, ly, z in anchors[floor_at(cy)]:
         ay = max(ly + ANCHOR_LOW, min(ly + ANCHOR_H, cy))
@@ -76,8 +100,16 @@ def find_anchor(px, py, cx, cy, skip=None):
         if skip is not None and abs(ax - skip[0]) < 1 and ly == skip[1]:
             continue
         gap = abs(ax - cx)
+        if near is not None and gap > near:
+            continue
         if best is None or gap < best[0]:
             best = (gap, (ax, ay), (ax, ly))
+    global hooked_giant
+    hooked_giant = None
+    g = giant_anchor(px, py, cx, cy, near)
+    if g is not None and (best is None or g[0] < best[0] or g[0] <= g[2].size * 0.15):
+        hooked_giant = g[2]
+        return g[1]
     return best[1] if best else None
 
 
@@ -91,6 +123,158 @@ def anchor_tree(cx, cy, px, py, skip=None):
         if best is None or abs(ax - cx) < best[0]:
             best = (abs(ax - cx), (ax, ly))
     return best[1] if best else None
+
+
+def top_floor():
+    """지금 길이 있는 가장 높은 층"""
+    return max(i for i in range(len(lanes)) if lanes[i] or i < FLOORS)
+
+
+def tall():
+    return top_floor() >= FLOORS
+
+
+def add_stairs(x1, x2, zone):
+    """x1~x2 에 초대형 거인 앞 계단을 깐다. 높은 층(FLOORS~)은 위로 갈수록 오른쪽(보스 쪽)에서 시작하고,
+    그 아래 평소 층(1~FLOORS-1)도 이 구간에 길이 없으면 채워서 땅에서 꼭대기까지 끊기지 않게 오른다."""
+    rnd = random.Random(int(x1))
+    clear_stairs()
+    for i in range(1, FLOORS_MAX):
+        k = max(0.0, (i - FLOORS) / (FLOORS_MAX - FLOORS))
+        x = x1 + (x2 - x1) * 0.35 * k + rnd.uniform(0, 120)
+        while x < x2 - 200:
+            length = rnd.uniform(420, 800)
+            e = min(x2, x + length)
+            if i >= FLOORS or not any(a < e and b > x for a, b in lanes[i]):   # 평소 층은 빈 곳만
+                seg = (x, e)
+                lanes[i].append(seg)
+                added.append((i, seg))
+                ax = x + rnd.uniform(60, 140)
+                while ax < e - 40:
+                    a = (ax, LANE_Y[i], zone)
+                    anchors[i].append(a)
+                    added_anchors.append((i, a))
+                    ax += rnd.uniform(260, 420)
+            x = e + rnd.uniform(180, 320)
+        if i >= FLOORS:                               # 높은 층: 마지막 발판은 보스 바로 앞(x2)까지 이어 목덜미에 칼이 닿게
+            mine = [seg for j, seg in added if j == i]
+            if mine and mine[-1][1] < x2:
+                last = mine[-1]
+                lanes[i][lanes[i].index(last)] = (last[0], x2)
+                added[added.index((i, last))] = (i, (last[0], x2))
+
+
+added = []            # 계단으로 더한 길 (층, (x1, x2))
+added_anchors = []    # 계단으로 더한 와이어 거는 곳 (층, 자리)
+
+
+def clear_stairs():
+    for i, seg in added:
+        if seg in lanes[i]:
+            lanes[i].remove(seg)
+    for i, a in added_anchors:
+        if a in anchors[i]:
+            anchors[i].remove(a)
+    added.clear()
+    added_anchors.clear()
+    for i in range(FLOORS, FLOORS_MAX):
+        lanes[i].clear()
+        anchors[i].clear()
+
+_hidden = None    # 치워 둔 위층 (lanes, anchors)
+
+
+def hide_upper(from_x=None):
+    """땅만 남기고 위층 발판과 와이어 거는 곳(나무·말뚝)을 치운다 (결말).
+    from_x 를 주면 그 자리부터 나무·말뚝만 치운다 (짐승 거인 판: 발판은 남고, 와이어는 거인에게 건다)"""
+    global _hidden
+    if _hidden is None:
+        _hidden = ([list(l) for l in lanes[1:]], [list(a) for a in anchors])
+    if from_x is None:
+        for i in range(1, len(lanes)):
+            lanes[i].clear()
+        for a in anchors:                     # 땅의 나무·말뚝도 치운다
+            a.clear()
+        return
+    for a in anchors:
+        a[:] = [t for t in a if t[0] < from_x]
+
+
+# ------------------------------------------------ 거인에게 와이어 걸기
+hooked_giant = None  # find_anchor 가 마지막으로 고른 거인 (나무를 골랐으면 None). 와이어가 거인을 따라간다
+
+
+def giant_anchor(px, py, cx, cy, near=None):
+    """클릭한 곳(cx)에서 가장 가까운 살아 있는 거인 몸에 거는 자리. (거리, (x, y), 거인) 또는 None.
+    거는 높이는 클릭한 높이를 허리 ~ 목덜미 사이로 맞춘 곳"""
+    import play_mode
+    best, best_key = None, None
+    for g in play_mode.giants():
+        if not g.alive():
+            continue
+        gap = abs(g.x - cx)
+        if near is not None and gap > near + g.size * 0.3:
+            continue
+        _, low, _, high = g.get_bb()
+        _, ny = g.nape()
+        if not low - GIANT_HOOK_AIM_V <= cy <= max(high, ny) + GIANT_HOOK_AIM_V:
+            continue
+        hy = min(ny, max(low + g.size * GIANT_HOOK_LOW, cy))
+        d = math.hypot(g.x - px, hy - py)
+        if d < 60 or d > GIANT_HOOK_RANGE:     # 바로 곁이나 너무 먼 거인에는 걸지 않는다
+            continue
+        key = (gap, abs(cy - hy))
+        if best_key is None or key < best_key:
+            best = (gap, (g.x, hy), g)
+            best_key = key
+    return best
+
+
+def add_sparse_anchors(from_x, keep_out=None):
+    """from_x 뒤의 위층 발판마다 와이어 거는 곳(나무·말뚝)을 하나씩, 발판 안 아무 자리에 둔다 (짐승 거인 판).
+    keep_out=(x1, x2) 사이에는 두지 않는다 (짐승 거인 둘레). restore_upper 로 함께 치워진다"""
+    rnd = random.Random(int(from_x) + 7)
+    for i in range(1, len(lanes)):
+        for x1, x2 in lanes[i]:
+            if x2 - x1 < 160 or x1 < from_x:
+                continue
+            x = rnd.uniform(x1 + 60, x2 - 60)
+            if keep_out and keep_out[0] <= x <= keep_out[1]:
+                continue
+            anchors[i].append((x, LANE_Y[i], zone_of(x)))
+
+
+def space_beast_anchors(start, end):
+    """시간시나의 공중 발판에 기둥을 최대 두 개씩, 같은 층에서 간격을 두고 놓는다."""
+    # 숲의 나무와 마을의 기둥 사이, 그리고 보스 근처는 미리 비워 둔다.
+    anchors[0][:] = [point for point in anchors[0] if point[0] < end
+                     and (start == 0 or abs(point[0] - start) >= BEAST_GROUND_ENTRY_GAP)]
+    for i in range(1, FLOORS):
+        row = [point for point in anchors[i] if point[0] < start]
+        last = start - BEAST_ANCHOR_SPACE
+        for x1, x2 in lanes[i]:
+            left, right = max(x1, start), min(x2, end)
+            span = right - left
+            if span <= 0:
+                continue
+            count = min(BEAST_PLATFORM_ANCHORS, max(1, int(span / BEAST_ANCHOR_SPACE)))
+            for n in range(count):
+                x = left + span * (n + 0.5) / count
+                if x - last >= BEAST_ANCHOR_SPACE:
+                    row.append((x, LANE_Y[i], zone_of(x)))
+                    last = x
+        anchors[i][:] = sorted(row)
+
+
+def restore_upper():
+    global _hidden
+    if _hidden is None:
+        return
+    for i, l in enumerate(_hidden[0], start=1):
+        lanes[i][:] = l
+    for i, a in enumerate(_hidden[1]):
+        anchors[i][:] = a
+    _hidden = None
 
 
 build()

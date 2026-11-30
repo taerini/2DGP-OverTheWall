@@ -39,6 +39,8 @@ class Fortress:
             effect.steam(FORTRESS_X + random.uniform(40, 300), random.uniform(150, 600), 2, 20, (255, 140, 70), 40)
 
     def draw(self):
+        if getattr(self, 'hidden', False):      # 1판(벽 외 조사)에는 적 요새가 없다
+            return
         if not camera.visible(FORTRESS_X - 40, MAP_W):
             return
         sx, sy = camera.to_screen(FORTRESS_X, 0)

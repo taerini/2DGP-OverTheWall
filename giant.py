@@ -1,6 +1,7 @@
 import json
 import math
 import random
+from bisect import bisect_right
 
 import camera
 import effect
@@ -11,7 +12,7 @@ import render
 import ripple
 import sound
 from config import *
-from projectile import Rock, Seed
+from projectile import Rock, Seed, rock_target, rock_landing_lane
 
 with open('resource/giant_meta.json') as f:         # 갑옷 거인 시트(giant_armor.png)는 예전 320px 칸 형식 그대로
     ARMOR_META = json.load(f)
@@ -39,11 +40,19 @@ class Sheet:
 SHEETS = {'basic': Sheet('giant_px'), 'thin': Sheet('giant_thin'),
           'female': Sheet('giant_female'), 'beast': Sheet('giant_beast_px'),
           'melon': Sheet('giant_melon'), 'eyes': Sheet('giant_eyes'),
-          'grin': Sheet('giant_grin')}
+          'grin': Sheet('giant_grin'),
+          'beast2': Sheet('giant_beast2'), 'colossal2': Sheet('giant_colossal2')}
 # 날뛰는 거인은 마른 거인, 영리한 거인(보스)은 여성형 거인, 돌 던지는 거인(보스)은 짐승 거인 그림. 나머지는 기본 거인
-KIND_SHEET = {'erratic': 'thin', 'smart': 'female', 'thrower': 'beast', 'melon': 'melon', 'grin': 'grin'}
+KIND_SHEET = {'erratic': 'thin', 'smart': 'female', 'thrower': 'beast2', 'colossal': 'colossal2', 'melon': 'melon', 'grin': 'grin'}
+GUARD_AGGRO = 1100.0      # 호위 거인이 주인공을 알아차리는 거리
+GUARD_LEASH = 2500.0      # 호위 거인이 지키는 자리에서 쫓아 나가는 최대 거리
+GUARD_STAND = 40.0        # 지키는 자리에 이만큼 가까우면 서 있는다
+CUT_ROCK_COUNT = 20       # 짐승 등장 연출에만 날리는 바위 수
+ROCK_SPREAD = 850.0       # 그 바위들이 떨어지는 범위: 노린 자리 좌우로 이만큼
+THROW_TIME, THROW_RELEASE = 1.6, 0.4   # 짐승: 투수처럼 던지는 시간, 남은 시간이 이만큼일 때 돌이 손을 떠난다
 # 보통 거인은 이 그림들 중 하나를 무작위로 쓴다 (모습만 다르고 능력은 같다)
 NORMAL_LOOKS = ('basic', 'eyes')
+STAND_FRAME = {'giant_px': 4, 'giant_eyes': 7, 'giant_thin': 6}   # 서 있는 그림이 없어서: 걷기 줄에서 두 발을 모으고 가장 똑바로 선 장
 LOOK_KINDS = ('normal', 'climber', 'swarm')     # 기본 거인 그림을 쓰는 종류 (갑옷 거인은 갑옷 그림이라 뺀다)
 
 
@@ -67,8 +76,8 @@ KINDS = {
     'armed':    dict(size=(2,), speed=(48, 66), hp=1.3),
     'grin':     dict(size=(5,), speed=(89, 89), hp=1.0, mid='금발 거인'),   # 중견 5m: 들판 후반에 한 번. 주인공을 붙잡는다
     'smart':    dict(size=(6,), speed=(172, 172), hp=1.0, boss='여성형 거인'),   # 6m 보스. 빠르게 쫓아오고 목덜미를 가린다
-    'thrower':  dict(size=(4,), speed=(26, 26), hp=3.0, boss='돌 던지는 거인'),
-    'colossal': dict(size=(5,), speed=(20, 20), hp=3.0, boss='거대 거인'),
+    'thrower':  dict(size=(4,), speed=(26, 26), hp=3.0, boss='짐승 거인'),
+    'colossal': dict(size=(5,), speed=(20, 20), hp=3.0, boss='초대형 거인'),
     'melon':    dict(size=(4,), speed=(30, 30), hp=3.2, boss='수박 거인'),   # 키 4층, 수박씨를 뱉는다
 }
 KNEEL_TIME = 2.6
@@ -85,7 +94,7 @@ REACH_TURN = 4           # 그중 처음 몇 장은 돌아서는 그림 (한 번
 # 마른 거인(날뛰는 거인)의 돌진: 쫓아가다 멈춰 서서 앞쪽에 빨간 범위를 띄우고 → 앞으로 확 덮친다
 LUNGE_CHASE_R = 340.0    # 빨라서 쫓기 시작하는 반경은 조금 좁게
 LUNGE_START = 170.0      # 주인공과 이 거리(+키의 20%) 안이면 멈춰 서서 돌진 준비
-LUNGE_WARN = 0.55        # 웅크리고 빨간 범위를 보여 주는 시간
+LUNGE_WARN = 0.55 + GIANT_ATTACK_WARNING_EXTRA  # 웅크리고 빨간 범위를 보여 주는 시간
 LUNGE_TIME = 0.22        # 덮치는 시간
 LUNGE_DIST = 230.0       # 덮치며 나아가는 거리 (+키의 40%)
 LUNGE_END = 0.35         # 덮친 뒤 웅크린 채 멈춰 있는 시간
@@ -95,10 +104,10 @@ LUNGE_FRAMES = (3, 4, 5)        # grab 줄: 앞으로 몸을 날려 팔을 뻗�
 LUNGE_END_FRAME = 7
 DEATH_FRAME = 0.11       # 쓰러지는 모션 한 장 시간 (8장: 무릎 꿇고 → 앞으로 엎어짐)
 DEAD_FADE = (2.8, 3.6)   # 바닥에 누운 채 이 시간부터 흐려져서 사라진다
-GRAB_TIME = 0.7          # 손을 뻗기 시작해서 거두기까지
+GRAB_TIME = 0.7          # 예고 뒤 손을 뻗기 시작해서 거두기까지
 GRAB_CD = 1.2            # 잡기를 거둔 뒤 다음 잡기까지
-SWAT_WARN = 0.45         # 목 뒤 후려치기: 목덜미 근처에 머물면 이만큼 뒤에 휩쓴다 (경고 표시는 없음)
-COUNTER_WARN = 0.35      # 베였는데 안 죽으면 이만큼 뒤 반격
+SWAT_WARN = 0.45 + GIANT_ATTACK_WARNING_EXTRA   # 목 뒤로 손을 올리고 후려치기까지
+COUNTER_WARN = 0.35 + GIANT_ATTACK_WARNING_EXTRA  # 베인 뒤 목덜미 반격 준비 시간
 COUNTER_RATE = 0.6       # 목덜미를 베였는데 버텼을 때 목 뒤를 후려치는 확률
 SWAT_MEMORY = 4.0        # 베인 뒤 이 시간(초) 안에만 목 뒤를 후려친다 (베이지 않았으면 목 뒤로 손을 올리지 않는다)
 SWAT_CD = (2.2, 3.4)     # 후려친 뒤 다음 후려치기까지
@@ -117,7 +126,7 @@ GRAB_HIGH = 0.65         # 예전 15~55% 에서 0~65% 로
 GRAB_FLOOR_TOP = 0.6     # 맨 위 공격 층에서 이 높이(층 간격 비율)까지 닿는다 (그 층에 선 주인공의 몸까지)
 BLAST_WARN = 1.2         # 거대 거인 폭발 전에 위험 지역을 보여 주는 시간
 BLAST_R = 240
-# 여성형 거인(보스) 전용 공격: 포효, 와이어 돌리기. 돌려차기는 휘두르기(grab) 줄을 쓴다
+# 여성형 거인(보스) 전용 공격: 포효, 와이어 돌리기, 위층 내려치기. 돌려차기는 휘두르기(grab) 줄을 쓴다
 FEM_ATTACK_CD = (3.5, 5.0)  # 전용 공격 사이 간격 (초)
 FEM_ATTACK_RANGE = 900.0    # 주인공이 이만큼 안에 있으면 전용 공격을 한다
 FEM_GUARD_TIME = 1.4     # 여성형 거인: 목덜미를 베이면 이 시간 동안 목을 가린다
@@ -126,7 +135,7 @@ FEM_ROAR_HP = 0.35       # 여성형 거인: 체력이 이 비율 아래로 떨�
 ROAR_AT = 0.55           # 포효를 시작하고 이만큼 뒤 소리가 터진다
 ROAR_PUSH_R = 650.0      # 이 거리 안의 주인공은 밀려난다 (피해는 없음)
 STEP_SHAKE_STRIDE = 0.22  # 여성형 거인: 이만큼(키 × 값) 걸을 때마다 발을 디뎌 화면이 울린다
-ROAR_CALL_RUN = 12.0     # 포효를 들은 거인(맵의 모든 일반 거인)이 주인공은 무시하고 보스 곁으로 모이는 시간 (초)
+ROAR_CALL_RUN = 12.0     # 포효를 들은 거인이 목표 지점까지 질주하는 최대 시간
 RALLY_SPEED = 3.0        # 모일 때 달리는 빠르기: 평소 질주 속도의 배율
 KICK_FRONT = 0.95        # 여성형 거인 돌려차기가 닿는 앞쪽 거리: 키 × 이 값 (보통 휘두르기 0.6)
 KICK_HIGH = 0.8          # 돌려차기가 닿는 높이: 발밑부터 키의 이만큼
@@ -149,7 +158,7 @@ GRAB_CONTACT = 3         # 붙잡기 줄에서 손을 다 뻗어 쥐는 프레�
 HOLD_SQUIRM = 0.12       # 스페이스바 한 번에 손이 흔들린 그림을 보여 주는 시간 (초)
 HOLD_LIFT = 0.35         # 쥔 주먹을 얼굴 앞으로 들어 올리는 시간 (초)
 HOLD_FRONT = 0.45        # 붙잡는 거인의 손이 닿는 앞쪽 거리: 키 × 이 값 + GRAB_PAD
-HOLD_WINDUP = 0.22       # 붙잡는 거인: 손을 뻗기 시작해서 쥐기까지 (초). 휘두르기(0.4초)보다 빨라 피하기 어렵다
+HOLD_WINDUP = 0.22       # 붙잡는 거인: 예고 뒤 손을 뻗기 시작해서 쥐기까지 (초)
 HOLD_REACT = (0.15, 0.25)   # 붙잡는 거인: 주인공이 손 닿는 거리에 들어온 뒤 알아차리기까지 (초)
 HOLD_HIGH = 0.95         # 붙잡는 거인은 발밑부터 키의 이만큼 (얼굴 높이) 까지 손이 닿는다
 # 붙잡기 줄 프레임 3~7 의 주먹 자리 (원본 256 그림 픽셀). 주인공을 이 자리에 쥐고 있는다
@@ -162,7 +171,7 @@ GRIN_FIST = {
 GRIN_HOLD_FIST = [(90, 76), (91, 74), (92, 72), (92, 70), (92, 73)]
 GRIN_FOOT = 253          # 원본 그림에서 발바닥 높이 (make_giant_px.py 의 foot)
 GRAB_HIT_AT = 0.3        # state_t 가 이 값 아래로 내려가는 순간 잡는다 (뻗은 지 0.4초 뒤)
-PART_RATE = {'neck': 1.0, 'ankle': 0.3, 'body': 0.15, 'raw': 1.0}
+PART_RATE = {'neck': 1.0, 'ankle': 0.3, 'body': 0.15, 'raw': 1.0, 'wall_cannon': 1.0}
 PART_NAME = {'neck': '목덜미', 'ankle': '발목', 'body': '몸통'}
 DMG_SPREAD = (0.85, 1.15)    # 벨 때마다 피해가 이 범위에서 흔들린다
 CRIT_RATE = 0.2
@@ -187,7 +196,7 @@ MELON_CROUCH_DROP = 22.0     # 가장 깊이 숙인 프레임(crouch 3번)에서
 
 
 def floor_of(y):
-    return max(0, min(TOP_FLOOR, int((y - LANE_Y[0]) // LANE_GAP)))
+    return max(0, min(map_data.top_floor(), int((y - LANE_Y[0]) // LANE_GAP)))   # 초대형 구간은 계단 꼭대기까지
 
 
 class Giant:
@@ -202,9 +211,12 @@ class Giant:
         self.size = MELON_HEIGHT if kind == 'melon' else giant_height(k, self.sh)
         if kind in BOSS_NAPE_H:                  # 키를 따로 정한 거인 (여성형 거인 6m, 금발 거인 5m)
             self.size = BOSS_NAPE_H[kind] / self.sh.walk_nape
+        elif kind == 'thrower':                  # 짐승 거인은 여성형과 같은 키로 맞춘다
+            self.size = BOSS_NAPE_H['smart'] / SHEETS['female'].walk_nape
         self.speed = random.uniform(*info['speed']) * (1.12 - 0.08 * k)
         self.max_hp = HP_BY_SIZE[k] * info['hp'] * hp_mult
         self.hp = self.max_hp
+        self.mate_damage = 0.0
         self.armor = info.get('armor', 0)
         self.max_armor = self.armor
         self.x, self.y = float(x), float(LANE_Y[lane])
@@ -217,15 +229,21 @@ class Giant:
         self.anim_t = random.uniform(0, 3)
         self.kneel_t = 0.0
         self.kneel_age = 0.0                     # 이번에 주저앉은 뒤 지난 시간 (모션용)
+        self.ankle_hits = 0
         self.grab_cd = 0.0
         self.notice = 0.0                        # 주인공이 공격 거리 안에 머문 시간 (나가면 줄어든다)
         self.react = random.uniform(*(HOLD_REACT if self.holder() else GRAB_REACT))  # 이만큼 머물러야 휘두른다 (붙잡는 거인은 빨리 알아챈다)
-        self.grab_total = GRAB_TIME              # 이번 휘두르기 전체 시간 (붙잡는 거인은 더 짧다)
+        self.grab_total = GRAB_TIME + GIANT_ATTACK_WARNING_EXTRA
         self.fem_cd = 3.0                        # 여성형 거인: 다음 전용 공격까지
+        self.fem_high_t = 0.0                    # 에렌이 위층에 연속으로 머문 시간
+        self.fem_last_attack = None
         self.fem_roared = False                  # 여성형 거인: 위기에 한 번 쓰는 포효를 이미 썼나
+        self.slam_hit = set()                    # 내려치기 한 번에 맞은 대상
         self.roared = False                      # 이번 포효가 터졌나
         self.spin = 0.0                          # 와이어 각도
         self.rally_t, self.rally_x = 0.0, 0.0    # 포효를 듣고 보스 곁으로 모이는 남은 시간, 모일 자리
+        self.rally_pace, self.rally_left = RUN_MULT * RALLY_SPEED, False
+        self.run_pace = RUN_MULT
         self.since_hit = 99.0                    # 마지막으로 베인 뒤 지난 시간 (목 뒤 후려치기 조건)
         self.turn_t = random.uniform(2, 5)       # 날뛰는 거인: 방향 바꾸기
         self.climb_cd = random.uniform(2, 5)     # 벽 타는 거인
@@ -233,7 +251,16 @@ class Giant:
         self.swat_warn = SWAT_WARN
         self.guard_t, self.guard_cd = 0.0, 3.0   # 영리한 거인: 목덜미 가리기
         self.throw_cd = 2.5                      # 돌 던지는 거인
+        self.throw_target = None                 # 정해 두면 주인공 대신 이 자리로 던진다 (등장 연출)
+        self.throw_glide = None                  # 등장 연출 바위의 (날아가는 시간, 포물선 높이)
+        self.planted = False                     # 제자리에 서 있기만 한다 (짐승 거인 판)
+        self.entrance_x = None                  # 여성형이 등장 연출에서 달려와 멈출 곳
+        self.idle = False                        # 지키는 자리에 서 있다 (서 있는 그림)
+        self.cinematic_march = False             # 짐승이 화면에 들어오면 연출 중에도 전진하는 호위
+        self.guard = None                        # 지키는 자리 x: 벽으로 가지 않고 그 둘레를 지키다 다가온 주인공을 친다 (짐승 거인 호위)
         self.blast_cd = 8.0                      # 거대 거인
+        self.steaming, self.steam_cycle = False, COLOSSAL_STEAM_OFF
+        self.steam_upper = True                 # 첫 증기는 아래층부터 시작한다
         self.melon_cd = 2.0                      # 수박 거인: 다음 씨 뱉기까지
         self.melon_floor = 3                     # 수박 거인: 노리는 층 (0부터)
         self.seeds_left = 0
@@ -242,6 +269,7 @@ class Giant:
         self.flinch_t, self.flinch_px = 0.0, 0.0   # 맞아서 움찔: 남은 시간, 밀리는 거리 (+ 오른쪽)
         self.crit = False                        # 마지막으로 맞은 공격이 치명타였나
         self.waiting = False                     # 미리 서 있는 거인: 주인공이 다가올 때까지 제자리
+        self.wake_dist = WAKE_DIST
         self.running = False
         self.chasing = False                     # 주인공을 쫓아가는 중
         self.run_t = 0.0                         # 남은 질주 시간
@@ -266,7 +294,14 @@ class Giant:
     def guarding(self):
         return self.guard_t > 0 and self.kneel_t <= 0
 
+    def ankle_stagger_hits(self):
+        if self.kind == 'smart':
+            return FEM_ANKLE_STAGGER_HITS
+        return GIANT_ANKLE_STAGGER_HITS if self.k == 2 or self.kind == 'erratic' else 0
+
     def frame(self):
+        if self.idle and self.state == 'walk':   # 지키는 자리에 선 거인: 걷기 그림 중 가장 똑바로 선 장
+            return 'walk', STAND_FRAME.get(self.sh.name, 0)
         if self.state == 'dead':
             return 'death', min(self.sh.frames['death'] - 1, int(self.state_t / DEATH_FRAME))
         if self.kneel_t > 0:
@@ -287,6 +322,8 @@ class Giant:
         if self.state == 'swing':
             n = self.sh.frames['swing']
             return 'swing', int(self.step / 20.0) % n
+        if self.state == 'slam':
+            return 'slam', bisect_right(FEM_SLAM_FRAMES, FEM_SLAM_TIME - self.state_t) - 1
         if self.state == 'hold':
             # 쥐자마자 주먹을 가슴 앞에 쥔 그림(hold)으로. hold 그림이 없는 거인만 주먹을 얼굴 앞으로 들어 올린다
             if self.grab_row in self.sh.frames:
@@ -299,19 +336,28 @@ class Giant:
             return 'grab', HOLD_GRAB_FRAME
         if self.state == 'grab' and self.holder() and self.grab_row in self.sh.frames:
             if self.state_t >= GRAB_HIT_AT:      # 손을 뻗어 쥐기까지
-                k = (self.grab_total - self.state_t) / (self.grab_total - GRAB_HIT_AT)
+                k = max(0.0, (GRAB_HIT_AT + HOLD_WINDUP - self.state_t) / HOLD_WINDUP)
                 return self.grab_row, min(GRAB_CONTACT, int(k * (GRAB_CONTACT + 1)))
             # 놓쳤다: 뻗은 손을 거둔다
             return self.grab_row, max(0, min(GRAB_CONTACT, int(self.state_t / GRAB_HIT_AT * (GRAB_CONTACT + 1))))
         if self.state in ('grab', 'wall'):
             if self.state == 'wall':
                 return 'grab', int(self.state_t / 0.15) % self.sh.frames['grab']
-            return 'grab', min(self.sh.frames['grab'] - 1, int((GRAB_TIME - self.state_t) / (GRAB_TIME / self.sh.frames['grab'])))
+            if self.kind == 'thrower':
+                elapsed = self.grab_total - self.state_t
+                return 'sweep', max(0, bisect_right(BEAST_SWEEP_FRAMES, elapsed) - 1)
+            n = self.sh.frames['grab']
+            elapsed = max(0.0, GRAB_TIME - self.state_t)
+            return 'grab', min(n - 1, int(elapsed / GRAB_TIME * n))
         if self.state in ('inhale', 'spit', 'melon_end'):
             return self.melon_frame()
         if self.state == 'throw':
-            # 던지기 줄은 없앴다: 팔을 앞으로 뻗는 잡기 동작으로 던진다
-            return 'grab', min(self.sh.frames['grab'] - 1, int((0.9 - self.state_t) / (0.9 / self.sh.frames['grab'])))
+            # 짐승: 투수처럼 던지는 동작 (grab 줄)
+            return 'grab', min(self.sh.frames['grab'] - 1, int((THROW_TIME - self.state_t) / (THROW_TIME / self.sh.frames['grab'])))
+        if self.kind == 'colossal' and self.state != 'dead' and self.kneel_t <= 0:
+            # 초대형: 증기를 뿜어 체력이 줄수록 점점 마른 그림
+            n = self.sh.frames['walk']
+            return 'walk', min(n - 1, int((1 - max(0.0, self.hp) / self.max_hp) * n))
         if self.state == 'swat':
             if self.state_t > SWAT_SWING:
                 return 'guard', 0      # 손을 목 뒤로 올린 자세
@@ -342,6 +388,8 @@ class Giant:
             elif row == 'run':
                 dy = self.sh.run_nape * self.sh.h
         lift, sq = self.melon_pose()
+        if self.state == 'dead':
+            lift -= self.collapse_sink()
         return self.x + dx * self.scale * (-self.dir), self.y + lift + dy * self.scale * sq
 
     def neck_floor(self):
@@ -486,7 +534,7 @@ class Giant:
         top = self.get_bb()[3]
         # 목 층 바로 위층에서도 머리가 그 층 위로 솟아 있으면 목을 벤다.
         # 여성형 거인은 빼고: 목덜미가 위층에서 멀고 공격도 그 층엔 닿지 않으니 위층에서 베면 헛친다
-        over = floor == neck + 1 and floor <= TOP_FLOOR and top > LANE_Y[floor] and self.kind != 'smart'
+        over = floor == neck + 1 and floor <= map_data.top_floor() and top > LANE_Y[floor] and self.kind != 'smart'
         if floor == neck or over:
             return 'neck'
         if floor > neck:
@@ -498,7 +546,27 @@ class Giant:
         return None
 
     # ------------------------------------------------ 피해
-    def hit(self, part, dmg):
+    def hit_wall_cannon(self):
+        """성 대포 한 발의 피해는 거인 종류와 최대 체력으로 정한다."""
+        category = 'boss' if self.boss or self.mid else self.kind
+        damage = self.max_hp / WALL_CANNON_HITS.get(category, WALL_CANNON_HITS['normal'])
+        if math.isclose(self.hp, damage):
+            damage = self.hp
+        return self.hit('wall_cannon', damage)
+
+    def support_damage_room(self):
+        room = self.hp - MATE_FINISH_HP
+        if self.boss:
+            room = min(room, self.max_hp * MATE_BOSS_DAMAGE_LIMIT - self.mate_damage)
+        return max(0.0, room)
+
+    def limit_support_damage(self, damage):
+        damage = min(damage, self.support_damage_room())
+        if self.boss:
+            self.mate_damage += damage
+        return damage
+
+    def hit(self, part, dmg, *, support=False, fixed_damage_scale=1.0):
         """피해를 준다. (실제로 들어간 피해, 이번에 쓰러졌는가)를 돌려준다."""
         self.waiting = False
         self.crit = False
@@ -506,28 +574,28 @@ class Giant:
         if not self.alive():
             return 0.0, False
         nx, ny = self.nape()
-        dmg *= PART_RATE[part]
+        stagger_hits = self.ankle_stagger_hits() if part == 'ankle' else 0
+        dmg *= PART_RATE['body' if stagger_hits else part]
         if part == 'neck':
             if self.armor > 0:
                 effect.add(effect.Spark(nx, ny, (255, 220, 160)))
                 return 0.0, False
             if self.guarding():
                 dmg *= 0.15
-        elif part == 'ankle':
+            if self.kind == 'colossal' and self.steam_active():
+                _, low, _, high = self.steam_zone()
+                if low <= ny < high:
+                    dmg *= COLOSSAL_STEAM_GUARD
+        elif part == 'ankle' and not stagger_hits:
             if self.armor > 0:
                 self.armor -= 1
                 effect.add(effect.Spark(self.x, self.y + 20, (255, 220, 160)))
-            if self.kneel_t <= 0:
-                self.kneel_age = 0.0
-                camera.shake(0.08 * self.k)
-                effect.steam(self.x, self.y + 6, 2 + self.k, self.size * 0.12, (170, 160, 150), 16 + 6 * self.k)
-            self.kneel_t = 1.6 if self.kind == 'colossal' else KNEEL_TIME
-            self.guard_t = 0.0
-            if self.state in ('grab', 'throw', 'lunge_warn', 'lunge', 'lunge_end', 'inhale', 'spit', 'melon_end'):
+            self.start_kneel()
+            if self.state in ('grab', 'throw', 'lunge_warn', 'lunge', 'lunge_end', 'inhale', 'spit', 'melon_end', 'slam'):
                 if self.kind == 'melon':
                     self.melon_cd = MELON_CD
                 self.state = 'walk'
-        elif self.armor > 0:
+        elif self.armor > 0 and part != 'wall_cannon':
             dmg *= 0.4
         # 손을 뻗는 중에 손이 닿기 전에 베이면 휘두르기가 끊긴다 (보스는 끊기지 않는다).
         # 걷다가 베이면 잠깐 뒤 반격할 준비 (손이 닿으면 휘두른다)
@@ -537,12 +605,18 @@ class Giant:
         elif self.state == 'walk' and self.kneel_t <= 0:
             self.grab_cd = min(self.grab_cd, HIT_GRAB_CD)
         # 매번 조금씩 다른 피해, 가끔 치명타
-        self.crit = part != 'raw' and random.random() < CRIT_RATE
-        dmg *= random.uniform(*DMG_SPREAD) * (CRIT_MULT if self.crit else 1.0)
-        if self.k in FIXED_HITS and not self.boss and not self.mid and part != 'raw':
-            # 작은 거인은 정해진 횟수로 쓰러진다: 목덜미는 FIXED_NECK 번, 몸통(발목 포함)은 FIXED_HITS 번
+        if part != 'wall_cannon':
+            self.crit = part != 'raw' and random.random() < CRIT_RATE
+            dmg *= random.uniform(*DMG_SPREAD) * (CRIT_MULT if self.crit else 1.0)
+        if not support and self.k in FIXED_HITS and not self.boss and not self.mid and part in PART_NAME:
+            # 작은 거인의 기본 피해를 부위별 정해진 횟수로 계산한 뒤 공격자의 피해 비율을 적용한다.
             self.crit = False
-            dmg = self.max_hp / (FIXED_NECK if part == 'neck' else FIXED_HITS)[self.k] + 0.01
+            hits = (FIXED_NECK if part == 'neck' else FIXED_HITS)[self.k]
+            dmg = self.max_hp / hits * fixed_damage_scale + 0.01
+        if support:
+            dmg = self.limit_support_damage(dmg)
+            if dmg <= 0:
+                return 0.0, False
         self.hp -= dmg
         self.flash_t = 0.12
         if part == 'neck':
@@ -557,6 +631,14 @@ class Giant:
         if self.hp <= 0:
             self.die()
             return dmg, True
+        if stagger_hits and self.kneel_t <= 0:
+            self.ankle_hits += 1
+            if self.ankle_hits >= stagger_hits:
+                self.ankle_hits = 0
+                if self.state == 'roar' and not self.roared:
+                    self.fem_roared = False     # 소리가 터지기 전에 멈춘 포효는 일어선 뒤 다시 쓸 수 있다
+                self.state = 'walk'
+                self.start_kneel()
         # 서 있다가 목덜미를 베였는데 버텼다: 가끔 곧바로 목 뒤를 후려치고, 아니면 한 번 손으로 목을 가린다
         if part == 'neck' and not self.boss and self.kneel_t <= 0 and self.state == 'walk':
             if random.random() < COUNTER_RATE and self.player_near_nape(1.6):
@@ -564,9 +646,17 @@ class Giant:
             elif self.guard_t <= 0:
                 self.guard_t = GUARD_REACT
         # 여성형 거인: 목덜미를 베일 때마다 한 번 손으로 목을 가린다 (가리는 중에 또 베여도 늘리지 않는다)
-        if part == 'neck' and self.kind == 'smart' and self.guard_t <= 0:
+        if part == 'neck' and self.kind == 'smart' and self.guard_t <= 0 and not support:
             self.guard_t = FEM_GUARD_TIME
         return dmg, False
+
+    def start_kneel(self):
+        if self.kneel_t <= 0:
+            self.kneel_age = 0.0
+            camera.shake(0.08 * self.k)
+            effect.steam(self.x, self.y + 6, 2 + self.k, self.size * 0.12, (170, 160, 150), 16 + 6 * self.k)
+        self.kneel_t = 1.6 if self.kind == 'colossal' else KNEEL_TIME
+        self.guard_t = 0.0
 
     def flinch(self, d, big=False):
         """주인공 칼에 맞아 d 쪽으로 움찔한다 (그림만 밀렸다 돌아온다)"""
@@ -585,6 +675,16 @@ class Giant:
         if self.kind == 'colossal':
             self.explode(300)
         play_mode.on_giant_killed(self)
+
+    def collapse_sink(self, duration=None):
+        """쓰러짐 후반에 몸을 발판 윗면으로 조금 내려 붙인다."""
+        if self.lane is None:
+            return 0.0
+        if duration is None:
+            duration = DEATH_FRAME * (self.sh.frames['death'] - 1)
+        ratio, limit = GIANT_COLLAPSE_SINK
+        settle = max(0.0, min(1.0, (self.state_t / duration - 0.65) / 0.35))
+        return min(limit, self.size * ratio) * settle
 
     def explode(self, radius, n=1):
         cx, cy = self.x, self.y + self.size * 0.5
@@ -605,8 +705,14 @@ class Giant:
 
     # ------------------------------------------------ 갱신
     def update(self, dt):
+        if camera.shots and not self.boss and getattr(play_mode.stage, 'pause_ambient_on_shot', False):
+            if self.cinematic_march and self.alive():
+                step = self.speed * dt
+                self.x += self.dir * step
+                self.footstep(step)
+            return
         if self.waiting:
-            if abs(play_mode.player.x - self.x) > WAKE_DIST:
+            if abs(play_mode.player.x - self.x) > self.wake_dist:
                 return
             self.waiting = False
         self.anim_t += dt
@@ -623,6 +729,8 @@ class Giant:
         self.guard_t = max(0.0, self.guard_t - dt)
         self.swat_cd = max(0.0, self.swat_cd - dt)
         if self.state == 'dead':
+            if self.lane is None:
+                self.fall(dt)
             self.steam_t -= dt
             if self.steam_t <= 0 and self.state_t < 1.8:
                 self.steam_t = 0.25
@@ -632,15 +740,33 @@ class Giant:
                 game_world.remove_object(self)
             return
 
+        if self.entrance_x is not None:
+            step = min(self.x - self.entrance_x, FOREST_FEMALE_ENTRY_SPEED * dt)
+            self.x -= step
+            self.running, self.idle = step > 0, step == 0
+            self.footstep(step)
+            self.notice = 0.0
+            if self.x <= self.entrance_x and not camera.in_shot():
+                self.entrance_x = None
+            return
+
         if self.lane is None:
             self.fall(dt)
             return
+        if self.kind == 'smart':
+            low, high = FEM_SLAM_FLOORS
+            player = play_mode.player
+            if not player.dead and low <= player.floor() <= high:
+                self.fem_high_t = min(FEM_SLAM_DWELL, self.fem_high_t + dt)
+            else:
+                self.fem_high_t = 0.0
         if self.kneel_t > 0:
             self.kneel_t -= dt
             self.kneel_age += dt
             return
         if self.kind == 'colossal':
-            self.colossal(dt)
+            self.colossal(dt)                    # 초대형: 제자리에 서서 증기만 뿜는다 (걷거나 붙잡지 않는다)
+            return
 
         if self.state == 'grab':
             self.update_grab()
@@ -650,12 +776,14 @@ class Giant:
             self.update_roar()
         elif self.state == 'swing':
             self.update_swing(dt)
+        elif self.state == 'slam':
+            self.update_slam(dt)
         elif self.state in ('lunge_warn', 'lunge', 'lunge_end'):
             self.update_lunge(dt)
         elif self.state == 'swat':
             self.update_swat()
         elif self.state == 'throw':
-            if self.state_t < 0.45 and not self.grabbed:
+            if self.state_t < THROW_RELEASE and not self.grabbed:
                 self.grabbed = True
                 self.throw_rock()
             if self.state_t <= 0:
@@ -684,6 +812,8 @@ class Giant:
             cx, cy = play_mode.player.center()
             dx = cx - self.x
             r = LUNGE_CHASE_R if self.lunger() else CHASE_R
+            if self.guard is not None:
+                r = max(r, GUARD_AGGRO)          # 호위: 더 멀리서 알아차리고 달려든다
             self.chasing = math.hypot(dx, cy - (self.y + self.size * 0.35)) < r + self.size * 0.3
             if self.lunger() and not (self.y <= cy < self.lunge_top()) and not self.can_reach():
                 self.chasing = False             # 빠른 마른 거인은 돌진이 닿는 층(크기만큼)에 있는 주인공만 쫓아 덮친다 (더 위층이면 밑에 와서 팔만 뻗는다)
@@ -728,25 +858,82 @@ class Giant:
 
     # ------------------------------------------------ 여성형 거인 전용 공격
     def fem_attack(self, dt):
-        """주인공이 가까우면 가끔 와이어 돌리기. 체력이 FEM_ROAR_HP 아래면 한 번만 포효한다. 시작했으면 True"""
+        """체력이 낮으면 포효하고, 가까운 주인공의 높이에 맞춰 전용 공격을 고른다."""
         self.fem_cd -= dt
         p = play_mode.player
         if not self.fem_roared and self.hp <= self.max_hp * FEM_ROAR_HP and not self.guarding():
-            # 위기: 체력이 FEM_ROAR_HP 아래로 떨어지면 딱 한 번 포효해 모든 거인을 불러 모은다
+            # 위기: 체력이 FEM_ROAR_HP 아래로 떨어지면 딱 한 번 포효한다
             self.fem_roared = True
             self.dir = 1 if p.x > self.x else -1
             self.state, self.state_t, self.roared = 'roar', ROAR_TIME, False
             self.fem_cd = max(self.fem_cd, 2.0)
             return True
-        if self.fem_cd > 0 or self.guarding() or abs(p.x - self.x) > FEM_ATTACK_RANGE:
+        dx = p.x - self.x
+        if self.guarding() or abs(dx) > FEM_ATTACK_RANGE:
+            return False
+        if self.fem_high_t >= FEM_SLAM_DWELL and self.fem_last_attack != 'slam':
+            self.dir = 1 if dx > 0 else -1
+            x1, _, x2, _ = self.slam_bounds(self.slam_fists())
+            if not x1 <= p.x <= x2:
+                # 주먹의 궤적 안에 오도록 바로 위에서는 물러나고, 멀면 다가간다.
+                if abs(dx) < min(abs(x1 - self.x), abs(x2 - self.x)):
+                    self.dir *= -1
+                return False
+            if self.fem_cd <= 0:
+                self.state, self.state_t = 'slam', FEM_SLAM_TIME
+                self.fem_last_attack = 'slam'
+                self.slam_hit.clear()
+                self.fem_cd = random.uniform(*FEM_ATTACK_CD)
+            else:
+                self.idle = True
+            return True
+        if self.fem_cd > 0:
             return False
         self.fem_cd = random.uniform(*FEM_ATTACK_CD)
         self.dir = 1 if p.x > self.x else -1
         self.state, self.state_t, self.spin = 'swing', SWING_TIME, 0.0      # 평소 전용 공격은 와이어 돌리기
+        self.fem_last_attack = 'swing'
         return True
 
+    def slam_fists(self):
+        first, last = FEM_SLAM_ACTIVE
+        return [(self.x - self.dir * x * self.scale, self.y + y * self.scale)
+                for x, y in self.sh.meta['slam_fist'][first:last + 1]]
+
+    def slam_bounds(self, fists):
+        xs, ys = zip(*fists)
+        low, high = FEM_SLAM_FLOORS
+        pad = FEM_SLAM_RADIUS
+        return (min(xs) - FEM_SLAM_SWEEP_X, max(LANE_Y[low], min(ys) - pad),
+                max(xs) + FEM_SLAM_SWEEP_X, min(LANE_Y[high + 1], max(ys) + pad))
+
+    def update_slam(self, dt):
+        elapsed = FEM_SLAM_TIME - self.state_t
+        first, last = FEM_SLAM_ACTIVE
+        fists = self.slam_fists()
+        if elapsed - dt < FEM_SLAM_FRAMES[first] <= elapsed:
+            x, y = fists[0]
+            sound.sfx_at('giant_attack', x)
+            camera.shake(0.18, 7.0)
+            effect.burst(x, y, 8, (235, 216, 194), 26, 120)
+        player = play_mode.player
+        targets = ([] if player.dead else [player]) + play_mode.allies()
+        for i, fist in enumerate(fists):
+            start, end = FEM_SLAM_FRAMES[first + i:first + i + 2]
+            if elapsed < start or elapsed - dt >= end:
+                continue
+            next_fist = fists[min(i + 1, last - first)]
+            left, low, right, high = self.slam_bounds((fist, next_fist))
+            for target in targets:
+                x, y = target.center()
+                if target not in self.slam_hit and left <= x <= right and low <= y < high:
+                    self.slam_hit.add(target)
+                    target.hurt(self.x, self.power())
+        if self.state_t <= 0:
+            self.state = 'walk'
+
     def update_roar(self):
-        """고개를 젖히고 포효: 화면이 흔들리고 가까운 주인공은 밀려나며, 주변 거인들이 주인공 쪽으로 달려온다"""
+        """고개를 젖히고 포효한다. 가까운 주인공은 밀려나고 다른 거인들이 움직인다."""
         if not self.roared and ROAR_TIME - self.state_t >= ROAR_AT:
             self.roared = True
             camera.shake(ROAR_TIME - ROAR_AT, 13.0)   # 포효가 끝날 때까지 화면이 웅웅 울린다
@@ -757,12 +944,12 @@ class Giant:
             p = play_mode.player
             if abs(p.x - self.x) < ROAR_PUSH_R and not p.held and not p.dead:
                 p.push_away(self.x, 520.0)
-            for g in play_mode.giants():             # 맵에 있는 모든 일반 거인이 주인공은 무시하고 보스 곁으로 몰려든다
-                if g is not self and g.alive() and not g.boss:
-                    g.waiting = False
-                    g.rally_t = ROAR_CALL_RUN
-                    side = 1 if g.x > self.x else -1        # 온 쪽에 선다 (보스 앞뒤로 흩어지게)
-                    g.rally_x = self.x + side * (self.size * 0.22 + random.uniform(20, 320))
+            handle_roar = getattr(play_mode.stage, 'on_giant_roar', None)
+            if handle_roar is None or not handle_roar(self):
+                for g in play_mode.giants():
+                    if g is not self and g.alive() and not g.boss:
+                        side = 1 if g.x > self.x else -1
+                        g.rally_to(self.x + side * (self.size * 0.22 + random.uniform(20, 320)))
         if self.state_t <= 0:
             self.state = 'walk'
 
@@ -839,18 +1026,24 @@ class Giant:
         img.clip_composite_draw(2 * cell, (nrows - 1 - row) * cell, cell, cell, self.spin + math.pi / 2,
                                 '', x, y, 46, 46)
 
+    def rally_to(self, x, *, until_arrival=False, pace=RUN_MULT * RALLY_SPEED, only_left=False):
+        self.waiting = False
+        self.rally_t = math.inf if until_arrival else ROAR_CALL_RUN
+        self.rally_x = x
+        self.rally_pace, self.rally_left = pace, only_left
+
     def rally_walk(self, dt):
-        """포효한 보스 곁(rally_x)으로 빠르게 달려간다. 가는 동안은 공격하지 않고, 도착하면 평소대로 돌아간다"""
+        """목표 지점으로 빠르게 달려가고, 도착하면 평소대로 돌아간다."""
         self.rally_t -= dt
         dx = self.rally_x - self.x
-        if abs(dx) < 30:
+        if abs(dx) < 30 or (self.rally_left and dx >= 0):
             self.rally_t = 0.0                   # 도착: 이제 평소처럼 움직이고 공격한다
             return
         self.dir = 1 if dx > 0 else -1
         self.running = True
-        speed = min(abs(dx) / dt, self.speed * RUN_MULT * RALLY_SPEED)
-        self.x += self.dir * speed * dt
-        self.footstep(speed * dt)
+        step = min(abs(dx), self.speed * self.rally_pace * dt)
+        self.x += self.dir * step
+        self.footstep(step)
         if not map_data.segment_at(self.lane, self.x):
             self.off_edge()
 
@@ -936,6 +1129,7 @@ class Giant:
             return
         speed = self.speed
         reach = False
+        self.idle = False
         if self.update_chase():
             # 주인공이 휘두르기가 닿지 않는 높은 층에 있으면 밑에 붙어 서서 등을 보이고 두 팔을 위로 뻗는다
             # (2m 거인은 1·2층까지 공격하고 3층부터 뻗는다. 그 그림이 있는 거인만)
@@ -946,6 +1140,14 @@ class Giant:
                     speed, reach = 0.0, True
             elif self.chase_close():
                 speed = 0.0
+            if self.guard is not None and abs(self.x - self.guard) > GUARD_LEASH and self.dir * (self.x - self.guard) > 0:
+                speed = 0.0                      # 호위: 지키는 자리에서 너무 멀어지면 더 쫓지 않고 버틴다
+        elif self.guard is not None:             # 호위: 주인공이 없으면 지키는 자리로 돌아가 선다 (벽으로 가지 않는다)
+            dx = self.guard - self.x
+            if abs(dx) < GUARD_STAND:
+                speed, self.dir, self.idle = 0.0, -1, True
+            else:
+                self.dir = 1 if dx > 0 else -1
         elif self.kind == 'erratic':
             self.turn_t -= dt
             if self.turn_t <= 0:
@@ -972,9 +1174,12 @@ class Giant:
         elif self.kind == 'thrower':
             self.throw_cd -= dt
             p = play_mode.player
-            if self.throw_cd <= 0 and abs(p.x - self.x) < 800 and p.x < self.x:
-                self.throw_cd = 3.2
-                self.state, self.state_t = 'throw', 0.9
+            self.dir = 1 if p.x > self.x else -1
+            throw_r = BEAST_THROW_R if self.planted else 800   # 판 끝에 선 짐승은 멀리까지 던진다 (멀리서 퍼붓던 바위를 이어받는다)
+            if (self.throw_cd <= 0 and not camera.shots and 0 < self.x - p.x <= throw_r
+                    and not self.player_in_grab_zone(GRAB_START)):
+                self.throw_cd = BEAST_THROW_GAP
+                self.state, self.state_t = 'throw', THROW_TIME
                 self.grabbed = False
                 return
         self.reach_t = max(0.0, self.reach_t) + dt if reach else -1.0
@@ -982,7 +1187,15 @@ class Giant:
             speed = 0.0                          # 목을 가리는 동안은 멈춰 선다 (가리는 그림은 선 자세라 걸으면 미끄러져 보인다)
 
         speed = self.update_run(dt, speed)
-        self.x += self.dir * speed * dt
+        if self.planted:                         # 제자리에서 방향만 바꾼다
+            speed = 0.0
+        next_x = self.x + self.dir * speed * dt
+        if self.chasing and self.lane > 0 and self.player_in_grab_zone(GRAB_START):
+            if not map_data.segment_at(self.lane, next_x):
+                # 발판 끝에서 이미 손이 닿으면 아래로 떨어지기 전에 공격한다
+                next_x, speed = self.x, 0.0
+                self.running, self.idle = False, True
+        self.x = next_x
         self.footstep(speed * dt)
         if self.x > FORTRESS_X:
             self.x, self.dir = FORTRESS_X, -1
@@ -1017,11 +1230,11 @@ class Giant:
         if not self.running:
             return speed
         # 땅을 박차는 발걸음마다 흙먼지
-        if int(self.step / (18 * self.k ** 0.5)) % 3 == 0 and camera.visible(self.x - 60, self.x + 60) and                 int((self.step - speed * dt * RUN_MULT) / (18 * self.k ** 0.5)) % 3 != 0:
+        if int(self.step / (18 * self.k ** 0.5)) % 3 == 0 and camera.visible(self.x - 60, self.x + 60) and                 int((self.step - speed * dt * self.run_pace) / (18 * self.k ** 0.5)) % 3 != 0:
             effect.steam(self.x, self.y + 4, 1 + self.k // 2, self.size * 0.06, (170, 160, 150), 10 + 4 * self.k)
         if not was:
             self.step = 0.0
-        return speed * RUN_MULT
+        return speed * self.run_pace
 
     def off_edge(self):
         """길 끝에 왔다. 같은 층 다음 길이 가까우면 대개 건너뛰고, 아니면 아래층으로 떨어진다
@@ -1035,7 +1248,7 @@ class Giant:
         else:
             nxt = min((s for s in segs if s[0] > self.x), key=lambda s: s[0], default=None)
             gap = nxt[0] - self.x if nxt else None
-        if gap is not None and gap <= GIANT_LEAP_GAP and random.random() < GIANT_LEAP_RATE:
+        if gap is not None and gap <= GIANT_LEAP_GAP and (self.rally_t > 0 or random.random() < GIANT_LEAP_RATE):
             self.vy = 460.0                                  # 성큼 뛰어 같은 층 다음 길로
             self.leap_vx = (gap + 50) / (2 * self.vy / GRAVITY)
 
@@ -1084,7 +1297,8 @@ class Giant:
 
     def start_grab(self):
         """손을 뻗기 시작한다. 붙잡는 거인은 주인공이 있는 층에 맞춰 발이 있는 층 / 그 위 층 / 얼굴 층으로 뻗는다"""
-        self.grab_total = GRAB_HIT_AT + HOLD_WINDUP if self.holder() else GRAB_TIME
+        duration = GRAB_HIT_AT + HOLD_WINDUP if self.holder() else GRAB_TIME
+        self.grab_total = BEAST_SWEEP_TIME if self.kind == 'thrower' else duration + GIANT_ATTACK_WARNING_EXTRA
         self.state, self.state_t = 'grab', self.grab_total
         self.grabbed = False
         if self.holder():
@@ -1147,6 +1361,9 @@ class Giant:
             self.grabbed = True
             if self.kind == 'smart':
                 self.kick_fx()
+            elif self.kind == 'thrower':
+                effect.wind(self.x + self.dir * self.size * 0.3, self.y + self.size * 0.48, self.dir, 4)
+                camera.shake(0.18, 9.0)
             if self.player_in_grab_zone(GRAB_FRONT, 20):
                 if self.holder() and play_mode.player.grab_by(self):
                     self.state, self.state_t = 'hold', HOLD_TIME
@@ -1164,36 +1381,107 @@ class Giant:
         return 2 if self.k >= 4 or self.boss or self.mid else 1
 
     def throw_rock(self):
-        p = play_mode.player
         hx, hy = self.x - self.size * 0.1, self.y + self.size * 1.05
-        game_world.add_object(Rock(hx, hy, p.x, p.y + 18), LAYER_PROJECTILE)
+        cinematic = self.throw_target is not None
+        target = None if cinematic else rock_target(play_mode.player)
+        tx = self.throw_target[0] if cinematic else target.x
+        count = CUT_ROCK_COUNT if cinematic else BEAST_ROCKS_PER_THROW
+        for i in range(count):         # 첫 바위는 노린 자리, 나머지는 그 둘레에 흩뿌린다
+            ox = 0.0 if i == 0 else random.uniform(-ROCK_SPREAD, ROCK_SPREAD)
+            x = max(WALL_X, min(MAP_W, tx + ox))
+            preferred = None if i > 0 else (0 if cinematic else target.floor())
+            lane = rock_landing_lane(x, preferred)
+            ly = LANE_Y[lane]
+            sx, sy = hx + random.uniform(-0.04, 0.04) * self.size, hy + random.uniform(-0.04, 0.04) * self.size
+            if cinematic:    # 등장 연출: 첫 바위를 카메라가 따라간다
+                T, top = self.throw_glide
+                glide = (T, top) if i == 0 else (T * random.uniform(0.94, 1.06), top * random.uniform(0.8, 1.1))
+                size = BEAST_CUT_ROCK_SIZE if i == 0 else BEAST_CUT_ROCK_SIZE * random.uniform(0.75, 1.1)
+                r = Rock(sx, sy, x, ly, ground_only=True, size=size, glide=glide)
+                r.lead = i == 0
+            else:
+                r = Rock(sx, sy, x, ly, size=BEAST_ROCK_SIZE, lane=lane,
+                         flight=random.uniform(0.85, 1.25), hit_allies=True)
+            game_world.add_object(r, LAYER_PROJECTILE)
+
+    def steam_zone(self):
+        low, high = ((COLOSSAL_STEAM_SPLIT, LANE_Y[-1] + LANE_GAP) if self.steam_upper
+                     else (0.0, COLOSSAL_STEAM_SPLIT))
+        return self.x - COLOSSAL_STEAM_R, low, self.x + COLOSSAL_STEAM_R, high
+
+    def steam_active(self):
+        return self.steaming and self.kneel_t <= 0 and self.steam_cycle <= COLOSSAL_STEAM_ON
 
     def colossal(self, dt):
+        """아래층과 위층을 번갈아 예고하고, 표시된 높이에만 증기를 뿜는다."""
+        if camera.in_shot():
+            return
+        self.steam_cycle -= dt
+        if self.steam_cycle <= 0:
+            self.steaming = not self.steaming
+            if self.steaming:
+                self.steam_upper = not self.steam_upper
+                self.steam_cycle += COLOSSAL_STEAM_ON + COLOSSAL_STEAM_WARN
+                camera.shake(0.6, 8)
+                warning = '위층에 증기가 온다 — 아래층이나 바깥쪽으로' if self.steam_upper else '아래층에 증기가 온다 — 안전한 위층으로'
+                play_mode.hud.show_message(warning, 2.0)
+            else:
+                self.steam_cycle += COLOSSAL_STEAM_OFF
+                play_mode.hud.show_message('증기가 멈췄다 — 지금 목덜미를 베라!', 2.5)
         self.steam_t -= dt
-        if self.steam_t <= 0:
-            self.steam_t = 0.3
-            effect.steam(self.x + random.uniform(-60, 60), self.y + self.size * random.uniform(0.3, 0.9),
-                         1, 30, (230, 210, 200), 60)
-        self.blast_cd -= dt
-        if self.blast_cd <= 0:
-            self.blast_cd = 9.0
-            self.explode(BLAST_R, 2)
+        if self.steam_active():
+            left, low, right, high = self.steam_zone()
+            if self.steam_t <= 0:
+                self.steam_t = 0.075
+                for _ in range(8):
+                    direction = random.choice((-1, 1))
+                    game_world.add_object(effect.Puff(
+                        self.x + direction * random.uniform(90, 360), random.uniform(low, high),
+                        (240, 236, 232), random.uniform(280, 650), random.uniform(1.2, 2.0),
+                        direction * random.uniform(220, 640), random.uniform(65, 180), 0.83), LAYER_EFFECT)
+            if abs(play_mode.player.x - self.x) < COLOSSAL_STEAM_R and random.random() < dt * 4:
+                camera.shake(0.1, 3)
+            p = play_mode.player
+            px, py = p.center()
+            if left <= px <= right and low <= py < high:
+                p.hurt(self.x, 1)
+        elif self.steam_t <= 0:
+            self.steam_t = 0.4                  # 멈춘 동안에도 몸에서 옅은 김이 조금 오른다
+            effect.steam(self.x + random.uniform(-0.15, 0.15) * self.size,
+                         self.y + self.size * random.uniform(0.4, 0.9), 1, 30, (220, 214, 208), 60)
 
     # ------------------------------------------------ 그리기
     def draw_danger(self):
         """곧 공격이 들어올 자리를 빨갛게 칠한다. 들어올 때가 가까울수록 진해진다."""
+        if self.kind == 'colossal' and self.alive() and self.steaming and self.kneel_t <= 0 and not camera.in_shot():
+            left, low, right, high = self.steam_zone()
+            sx1, sy1 = camera.to_screen(left, low)
+            sx2, sy2 = camera.to_screen(right, high)
+            render.rect(sx1, sy1, sx2, sy2, DANGER, 34 if self.steam_active() else 58)
+            render.line(sx1, sy1, sx1, sy2, DANGER, 220)
+            edge = sy1 if self.steam_upper else sy2
+            render.line(sx1, edge, sx2, edge, DANGER, 180)
         if self.state == 'lunge_warn' and self.alive() and self.kneel_t <= 0:
             # 돌진: 앞으로 덮칠 길 전체 (발밑 ~ 키의 GRAB_HIGH)
             k = min(1.0, 1 - self.state_t / LUNGE_WARN)
             x1, x2 = sorted((self.x, self.x + self.dir * self.lunge_reach()))
             sx1, sy1 = camera.to_screen(x1, self.y)
             sx2, sy2 = camera.to_screen(x2, self.lunge_top())
-            render.rect(sx1, sy1, sx2, sy2, DANGER, 40 + 90 * k)
+            render.rect(sx1, sy1, sx2, sy2, DANGER, 65 + 65 * k)
             fill = (sx2 - sx1) * k
             if self.dir < 0:
                 render.rect(sx1, sy1, sx1 + fill, sy1 + 4, DANGER, 230)
             else:
                 render.rect(sx2 - fill, sy1, sx2, sy1 + 4, DANGER, 230)
+        if self.state == 'slam' and FEM_SLAM_TIME - self.state_t < FEM_SLAM_FRAMES[FEM_SLAM_ACTIVE[0]]:
+            x1, low, x2, high = self.slam_bounds(self.slam_fists())
+            sx1, sy1 = camera.to_screen(x1, low)
+            sx2, sy2 = camera.to_screen(x2, high)
+            k = (FEM_SLAM_TIME - self.state_t) / FEM_SLAM_FRAMES[FEM_SLAM_ACTIVE[0]]
+            render.rect(sx1, sy1, sx2, sy2, DANGER, 42 + 60 * k)
+            render.line(sx1, sy2, sx2, sy2, DANGER, 220)
+            y = sy2 - (sy2 - sy1) * k
+            render.rect(sx1, y - 3, sx2, y, DANGER, 210)
         if self.state == 'grab' and not self.grabbed:
             # 휘두르기: 손이 닿는 앞쪽, 발밑부터 키의 GRAB_HIGH 높이 (in_grab_zone 과 같은 범위)
             k = min(1.0, (self.grab_total - self.state_t) / (self.grab_total - GRAB_HIT_AT))
@@ -1201,7 +1489,7 @@ class Giant:
             x1, x2 = sorted((self.x, self.x + self.dir * reach))
             sx1, sy1 = camera.to_screen(x1, low)
             sx2, sy2 = camera.to_screen(x2, high)
-            render.rect(sx1, sy1, sx2, sy2, DANGER, 40 + 90 * k)
+            render.rect(sx1, sy1, sx2, sy2, DANGER, 65 + 65 * k)
             # 손끝 쪽에서 몸 쪽으로 차오르는 띠: 다 차면 잡힌다
             fill = (sx2 - sx1) * k
             if self.dir < 0:
@@ -1232,16 +1520,6 @@ class Giant:
                 y0 = msy + d * math.sin(ang)
                 ux, uy = (msx - x0) / d, (msy - y0) / d
                 render.line(x0, y0, x0 + ux * 22, y0 + uy * 22, (235, 240, 245), 200 * ph)
-        if self.kind == 'colossal' and self.alive() and self.blast_cd < BLAST_WARN:
-            k = 1 - self.blast_cd / BLAST_WARN
-            cx, cy = camera.to_screen(self.x, self.y + self.size * 0.5)
-            render.tint(self.blast, DANGER, 0.25 + 0.35 * k)
-            self.blast.draw(cx, cy, BLAST_R * 2, BLAST_R * 2)
-            render.untint(self.blast)
-            render.tint(self.ring, DANGER, 0.9)
-            r = BLAST_R * 2 * k
-            self.ring.draw(cx, cy, r, r)
-            render.untint(self.ring)
 
     def draw_body(self):
         """몸은 길보다 뒤에 그린다 (큰 거인이 여러 층에 걸쳐 서 있으므로)"""
@@ -1254,7 +1532,7 @@ class Giant:
         else:
             # 기본 거인은 원본 그림 색 그대로 그린다 (구간 피부색을 곱하지 않음). 거대 거인만 붉게
             img, skin = self.sheet, (255, 255, 255)
-            if self.kind == 'colossal':
+            if self.kind == 'colossal' and self.sh is not SHEETS['colossal2']:
                 skin = (255, 199, 178)
         alpha = 1.0
         if self.state == 'dead' and self.state_t > DEAD_FADE[0]:
@@ -1279,6 +1557,8 @@ class Giant:
             m, nrows, cpx, cell, scale = sh.meta, len(sh.rows), sh.cell_px, sh.cell, self.scale
         w = cell * scale
         lift, sq = self.melon_pose()
+        if row == 'death':
+            lift -= self.collapse_sink()
         img.clip_composite_draw(fr * cpx, (nrows - 1 - r) * cpx, cpx, cpx, 0,
                                 'h' if self.dir > 0 else '', sx, sy + lift + (cell / 2 - m['base']) * scale * sq, w, w * sq)
         render.untint(img)
@@ -1299,7 +1579,7 @@ class Giant:
         # 손을 뻗는 중: 곧 잡힌다는 경고
         if self.state == 'grab' and not self.grabbed:
             a = 0.6 + 0.4 * math.sin(self.anim_t * 30)
-            render.text('!', nsx, nsy + 44, 30, (255, 80, 60), 'center', alpha=a)
+            render.threat_mark(nsx, nsy + 44, 30, a)
 
         if self.max_armor > 0 and self.armor > 0:
             for i in range(self.armor):

@@ -7,19 +7,36 @@ FLOORS = 6
 TOP_FLOOR = FLOORS - 1
 LANE_BASE = 27               # 맨 아래 길 높이: 바닥에 높이를 덜 쓰고 층 간격을 넓힌다
 LANE_GAP = 115               # 층 간격. 맨 위층 위도 이만큼 남는다 (27 + 115 × 6 = 717)
-LANE_Y = [LANE_BASE + LANE_GAP * i for i in range(FLOORS)]
+FLOORS_MAX = 25             # 초대형 거인 앞 계단만 25층까지 올라간다
+LANE_Y = [LANE_BASE + LANE_GAP * i for i in range(FLOORS_MAX)]
 GROUND_FILL = (40, 56, 40)      # 맨 아래 땅 그림 밑을 채우는 색 (땅 그림 맨 아래 짙은 풀색)
 GIANT_NAPE_H = {2: 150, 3: 267}   # 크기(m)별 발에서 목덜미까지 높이: 기본·왕눈이 2m, 기행종 3m (1m 는 화면에서 약 100px)
-BOSS_NAPE_H = {'smart': 505, 'grin': 396}   # 키를 따로 정한 거인의 목덜미 높이. 여성형 거인(6m)은 5층 바로 위, 금발 거인(5m)은 4층 근처
+BOSS_NAPE_H = {'smart': 505, 'grin': 396, 'colossal': LANE_Y[-1] - LANE_Y[0] + 32}
 ANCHOR_H = 101               # 길에서 와이어 거는 점까지 높이 (가장 높게)
 ANCHOR_LOW = 30              # 가장 낮게. 이 사이에서 클릭한 높이에 건다
+FIELD_CAMERA_ZOOM = 0.96    # 최상층 구조물 위까지 조금 여유 있게 보여 주는 배율
 
 GRAVITY = 1500.0
 
 HERO_HEIGHT = 61              # 주인공이 서 있을 때 화면에서의 키 (px)
+GIANT_HOOK_RANGE = 1100.0    # 거인에게 와이어를 걸 수 있는 거리 (화면 안쪽쯤)
+GIANT_HOOK_LOW = 0.35        # 거인에게 와이어를 걸 때 가장 낮은 자리 (키에 대한 비율). 그 위로 목덜미까지
+GIANT_HOOK_AIM_V = 28.0     # 거인 몸을 조준할 때 허용하는 세로 여유
+RIDE_FPS = 12.0              # 결말: 말 달리기 그림을 1초에 넘기는 장수
+# 기수마다 달리기 시작 프레임과 재생 속도를 다르게 준다.
+RIDE_GALLOP_TIMING = ((1.1, 0.92), (4.6, 1.08), (2.0, 0.86), (5.3, 1.14),
+                      (0.2, 1.04), (3.4, 0.96), (4.1, 1.11))
+RIDE_ACCEL = 300.0           # 결말: 말이 속도를 올리고 줄이는 빠르기 (초당)
+RIDE_STOP = 1400.0           # 결말: 멈출 때 속도를 줄이는 빠르기 (초당). 크게 해서 딱 멈춘다
+RIDE_STAND_BELOW = 20.0      # 결말: 이보다 느리면 말이 서 있는 그림
+# 결말 기수 7명 (성문 출발 시차, 주인공과의 고정 간격, 그림 크기).
+RIDE_COMPANIONS = (
+    (0.15, -109, 1.00), (0.46, -174, 0.92), (0.76, -290, 0.98), (1.07, -353, 0.91),
+    (1.37, -442, 0.96), (1.68, -555, 0.89), (1.98, -619, 0.94),
+)
 HERO_STRIDE = 150.0           # 달리기 그림 한 바퀴(두 걸음)에 나아가는 거리: 발 움직임이 실제 속도와 맞는다
 HERO_TURN_TIME = 0.3          # 느리게 달리다 방향을 바꿀 때 달리면서 앞모습을 지나 도는 시간 (초)
-HERO_JOG = 70.0               # 가장 느린 달리기 속도: 주인공은 서 있지 않고, 목표 바로 앞까지 천천히 달린다
+HERO_JOG = 70.0               # 달리기 애니메이션의 최소 진행 속도
 HERO_CURVE_SPEED = 230.0      # 이 속도 이상으로 달리다 반대로 꺾으면 멈추지 않고 커브를 돈다 (아래면 HERO_TURN_TIME 의 일반 턴)
 HERO_CURVE_TIME = 0.62        # 커브 한 번에 걸리는 시간 (초): 감속하며 들어가 돌고 빠져나오기까지
 HERO_CURVE_MIN = 0.42         # 커브 한가운데의 실제 달리는 속력 (들어올 때 속력에 대한 비율)
@@ -41,11 +58,20 @@ HERO_IMPACT_SLOW = 0.6        # 그동안 달리는 속도 배율
 HITSTOP_BODY = 0.055          # 몸통을 베었을 때 멈칫하는 시간 (목덜미는 play_mode.neck_juice)
 GIANT_FLINCH_TIME = 0.18      # 맞은 거인이 움찔하는 시간
 GIANT_FLINCH = 0.03           # 움찔하며 밀리는 거리: 키에 대한 비율 (목덜미는 두 배)
+GIANT_COLLAPSE_SINK = (0.026, 9.0)  # 쓰러진 몸이 발판에 붙는 깊이 (키에 대한 비율, 최대 픽셀)
 HERO_WIRE_SLASH_TIME = 0.46   # 와이어로 날며 크게 베는 시간 (초)
 HERO_WIRE_SLASH_HIT = 0.3     # 그중 칼을 내리치는 시점 (0~1). 앞쪽 젖히는 동작은 빠르게 지나간다
 HERO_WIRE_SLASH_DASH = 1.45   # 내리치는 순간 앞으로 튀어 나가는 속도 배율
-HERO_WIRE_WINDUP = 0.13       # 땅에서 와이어를 걸 때 웅크리는 시간 (이 동안 와이어가 날아간다)
-HERO_WIRE_SPRING = 0.11       # 웅크렸다 튀어 오르는 그림 시간
+HERO_WIRE_SPRING = 0.11       # 땅에서 와이어로 튀어 오르는 그림 시간
+GIANT_ATTACK_WARNING_EXTRA = 0.16  # 휘두르기·붙잡기·돌진·반격 직전 추가로 예고하는 시간
+MARK_BLINK = (2.0, 12.0)     # 바위가 떨어질 자리 빨간 표시가 깜빡이는 빠르기 (처음, 떨어지기 직전. 초당 번)
+ROCK_WARNING_HEIGHT = 64.0   # 바위 낙하 경고 아이콘 높이
+ROCK_WARNING_OFFSET = 10.0   # 낙하 지점에서 아이콘 밑면까지의 거리
+FLARE_COLORS = {'green': (52, 171, 84), 'red': (211, 49, 49), 'black': (24, 28, 35)}
+FLARE_ZONES = 5             # 화면을 가로로 나눈 신호탄 발사 구역 수
+FLARE_RISE, FLARE_HOLD, FLARE_FADE = 0.44, 2.0, 0.70
+FLARE_FORECAST_GAP = 0.9     # 앞쪽 거인 배치를 다시 살피는 간격
+WIRE_CLICK_R = 160.0          # 와이어는 클릭한 곳에서 가로로 이만큼 안에 있는 나무·거인에만 걸린다 (없으면 안 걸린다)
 WIRE_REPICK = 1.0             # 와이어를 건 나무는 이 시간(초) 안에 다시 고르면 건너뛰고 다음으로 가까운 나무에 건다
 # 붙잡기 (금발 거인만): 휘두른 손에 맞으면 손에 쥐인다. 스페이스바 연타로 빠져나온다
 HOLD_PRESSES = 10             # 빠져나오는 데 눌러야 하는 횟수
@@ -55,19 +81,98 @@ HOLD_DMG = 0.25               # 그때 깎이는 체력: 최대 체력에 대한
 HOLD_INVULN = 1.2             # 빠져나온 뒤 / 내던져진 뒤 무적 시간
 HOLD_CD = 4.0                 # 놓아준 뒤 다시 휘두르기까지 (초)
 HOLD_HAND = (0.28, 0.50)      # 손에 쥔 주인공 위치: 거인 앞쪽으로 키의 28%, 높이는 키의 50%
-STEER_MARK_TIME = 0.6         # 클릭한 기준점에 고리를 보여 주는 시간 (초)
-STEER_DEAD = 20               # 마우스가 기준점에서 이만큼(px) 안이면 보던 방향으로 계속 달린다
-STEER_CRUISE = 0.6            # 그때 달리는 속도: 최고 속도에 대한 비율
-STEER_FOLLOW = 0.5            # 기준점이 마우스를 뒤따라오는 시간 (초): 방향은 '최근에 마우스를 어느 쪽으로 끌었나'로 정해진다
-STEER_FLIP = 40               # 반대 방향으로 꺾으려면 이만큼(px) 넘게 끌어야 한다 (가던 방향 유지는 STEER_DEAD 면 된다)
-STEER_NEAR = 2.0              # 거인이 벨 수 있는 거리의 이 배 안에 있으면 '싸우는 중': 방향 전환을 빠르게
-STEER_FLIP_NEAR = 25          # 싸우는 중 반대로 꺾는 문턱 (px). 버티는 시간 없이 바로 꺾는다
+HERO_CURVE_NEAR = 2.0         # 거인이 베기 거리의 이 배 안에 있으면 급회전 시간을 줄인다
 HERO_CURVE_TIME_NEAR = 0.3    # 싸우는 중 급회전 시간 (초): 큰 커브 대신 짧게 돈다
-STEER_HOLD = 0.1              # 반대쪽으로 이 시간(초) 넘게 끌려 있어야 꺾는다 (휙 흔들었다 돌아오는 떨림은 무시)
+HERO_AIR_SPEED = 260.0        # 공중에서 방향키로 낼 수 있는 가로 속도 (와이어로 얻은 속도는 유지)
+HERO_AIR_ACCEL = 420.0        # 공중에서 방향키로 바꾸는 가로 속도의 변화량 (px/s²)
+WIRE_LANDING_PAD = 12.0      # 위층 나무에 도착하면 발판 끝에서 이만큼 안쪽에 착지하도록 제동
+WIRE_LANDING_HEIGHT = 54.0   # 나무에 도착할 때 발판보다 높이 유지하는 최대 높이
+WIRE_LANDING_LIFT = 75.0     # 나무에 도착한 뒤 가볍게 뜨는 속도
+WIRE_LANDING_RECOVERY = (0.08, 0.16)  # 빠르게 착지했을 때도 짧게 자세를 잡는다
 HERO_FALL_GRAVITY = 1.4       # 떨어질 때 중력 배율 (묵직하게)
 HERO_FALL_MAX = 1200.0        # 떨어지는 최대 속도
+GIANT_ANKLE_STAGGER_HITS = 2  # 2m 거인과 기행종은 발목을 이 횟수만큼 베면 주저앉는다
+FEM_ANKLE_STAGGER_HITS = 6    # 여성형 거인의 발목을 베어 주저앉히는 데 필요한 횟수
 HERO_LAND_SPEED = 330.0       # 이 속도 이상으로 떨어지면 세게 착지한다
 
+# 가스: 와이어를 걸 때마다 쓰고, 모자라면 걸지 못한다
+GAS_CANISTER_CAPACITY = 50.0  # 보급통 하나의 용량
+START_GAS = 2 * GAS_CANISTER_CAPACITY   # 처음에는 보급통 두 통 분량
+GAS_CARD_AMOUNT = 35.0       # 가스 보급 카드로 받는 가스
+WIRE_COST = 10.0              # 와이어 한 번에 쓰는 가스 (가득 차면 10번)
+ALLY_GAS_REGEN = 5.0          # 동료는 땅에서 스스로 가스를 보충한다
+GAS_PICKUP_FIRST = 1850      # 첫 보급통까지 왼쪽 맵 경계에서 떨어진 거리
+GAS_PICKUP_SPACING = 2100    # 보급통 사이의 가로 간격
+GAS_PICKUP_UPPER_EVERY = 3   # 세 곳 중 한 곳은 가능한 경우 위층에 둔다
+GAS_PICKUP_RESPAWN = 25.0    # 주운 자리에 다음 보급통이 놓이기까지 걸리는 시간
+GAS_PICKUP_ARENA_INSET = 220  # 좁은 보스전에서는 양 끝에서 안쪽으로 이만큼 떨어진 곳에 둔다
+GAS_PICKUP_REACH = (36, 45)   # 가로·세로 획득 범위
+GAS_PICKUP_SIZE = 48
+HERO_IDLE_SPEED = 12.0        # 정지 자세를 쓰는 가로 속도
+MATE_ARRIVE = 24.0            # 합류 위치에 이만큼 가까우면 멈춘다
+MATE_CATCHUP_DISTANCE = 330.0
+MATE_SUPPORT_REACH = 360.0   # 주인공 곁의 거인만 돕는 거리
+MATE_SUPPORT_LEASH = 500.0   # 이미 노린 거인을 놓기 전까지의 거리
+MATE_NECK_ANCHOR_REACH = 360.0  # 목덜미로 접근할 때 살펴보는 나무 거리
+MATE_FINISH_HP = 1.0          # 동료의 지원 공격 뒤 남겨 두는 최소 체력
+MATE_BOSS_REACH = 550.0       # 에렌이 교전 중인 가까운 보스만 지원한다
+MATE_BOSS_LEASH = 720.0       # 이미 지원 중인 보스를 놓기 전까지의 거리
+MATE_BOSS_POWER = 0.25        # 보스를 벨 때의 피해 비율
+MATE_BOSS_REST = 5.0          # 보스를 한 번 벤 뒤 다시 지원하기까지 (초)
+MATE_BOSS_DAMAGE_LIMIT = 0.20 # 보스 한 마리에게 동료 전원이 줄 수 있는 누적 피해 비율
+FOREST_FEMALE_AT = 0.80       # 실제 숲 길이 중 여성형이 등장하는 지점의 비율
+FOREST_FEMALE_LEAD = 490.0    # 여성형이 달려와 멈추는 곳과 주인공 사이 거리
+FOREST_FEMALE_ENTRY_SPEED = 700.0  # 등장 장면에서 오른쪽에서 달려오는 속도
+FOREST_FEMALE_ENTRY_PAD = 48.0     # 화면 오른쪽 밖의 여유 거리
+FOREST_FEMALE_CLEAR = (650.0, 2300.0)  # 여성형 등장 지점 앞뒤의 일반 거인 배치 제외 거리
+FOREST_ROAR_REINFORCEMENTS = (
+    ('normal', 0), ('normal', 3), ('erratic', 1),
+    ('normal', 4), ('normal', 2), ('erratic', 2),
+)                             # 종류와 출발 층 (0부터). 5층의 일반 거인은 6층까지 친다
+FOREST_ROAR_SPAWN_GAP = 0.65  # 포효 뒤 증원은 한 마리씩 들어온다
+FOREST_ROAR_SPAWN_PAD = 220.0  # 새 증원이 화면 오른쪽 바깥에서 나오는 거리
+FEM_SLAM_FLOORS = (3, 5)      # 내려치기가 닿는 4~6층 (층 인덱스는 0부터)
+FEM_SLAM_DWELL = 3.0          # 4~6층에 연속으로 머물러야 내려치기를 준비하는 시간
+FEM_SLAM_FRAMES = (0.0, 0.11, 0.23, 0.36, 0.49, 0.58, 0.63, 0.68, 0.74, 0.82, 0.97, 1.09)
+FEM_SLAM_TIME = 1.20
+FEM_SLAM_ACTIVE = (5, 8)      # 주먹이 위에서 앞으로 내려오는 프레임
+FEM_SLAM_RADIUS = 52.0        # 주먹에 맞는 범위와 조준 여유
+FEM_SLAM_SWEEP_X = 125.0      # 전방 내려치기 가로 판정의 여유
+BEAST_ROCK_ALLY_CHANCE = 0.20 # 투석이 동료를 노리거나 범위 안의 동료에게 맞을 확률
+BEAST_THROW_GAP = 2.4        # 짐승 거인의 투척 대기 시간
+BEAST_THROW_R = 2500.0       # 화면 밖 투석에서 짐승의 직접 투척으로 바뀌는 거리
+BEAST_SWEEP_TIME = 0.92       # 팔을 뒤로 당겼다가 크게 휘두르고 거두는 시간
+BEAST_SWEEP_FRAMES = (0.0, 0.10, 0.20, 0.32, 0.45, 0.54, 0.62, 0.69, 0.81, 0.88)
+BEAST_SHOW_X = 6400.0        # 시간시나 입구에서 짐승 거인 등장 연출까지의 거리
+BEAST_AFTER_SHOW = 4600.0    # 등장 연출 지점에서 짐승 거인까지의 거리
+BEAST_CLEAR = 700.0         # 짐승 거인 앞에서 와이어 기둥을 비워 두는 거리
+BEAST_FIRST_ROCKS = 6        # 등장 연출 뒤 첫 실전 투석의 바위 수
+BEAST_ROCKS_PER_THROW = 8    # 이후 한 번에 던지는 바위 수
+BEAST_ROCK_SIZE = 40.0       # 전투 중 날아오는 바위의 그림 폭
+BEAST_CUT_ROCK_SIZE = 56.0   # 등장 연출에서 던지는 바위의 그림 폭 기준
+BEAST_ENTRANCE_GIANTS = (
+    ('normal', -526), ('erratic', -420), ('normal', -278), ('climber', -184),
+    ('normal', 208), ('erratic', 344), ('armed', 498),
+)                              # 등장 장면에 서 있다가 전진하는 호위의 종류와 위치
+BEAST_ENTRANCE_ADVANCE = 1900.0  # 등장한 호위가 처음 자리에서 앞으로 이동하는 거리
+BEAST_ACTIVE_GUARDS = 3      # 후속 호위가 합류할 때 채우는 수
+BEAST_APPROACH_LIMIT = 5     # 보스 등장 전 화면과 양옆에 남아 있을 수 있는 일반 거인 수
+BEAST_PLATFORM_ANCHORS = 2  # 시간시나 공중 발판 한 곳에 놓는 기둥 수
+BEAST_ANCHOR_SPACE = 340.0  # 시간시나 공중 발판의 같은 층 기둥 사이 최소 거리
+BEAST_GROUND_ENTRY_GAP = 710.0  # 숲과 시간시나 경계 양쪽에서 비워 둘 지상 거리
+BEAST_OPENING_GROUPS = (
+    (1200, (('normal', 0), ('normal', 2), ('normal', 1))),
+    (1950, (('normal', 2), ('normal', 0), ('normal', 1))),
+    (3050, (('normal', 1), ('erratic', 2), ('normal', 3))),
+    (4200, (('normal', 4), ('normal', 2), ('normal', 0))),
+    (5350, (('normal', 1), ('normal', 4), ('erratic', 2), ('normal', 3))),
+)
+BEAST_GROUP_LEAD = 240       # 화면 오른쪽 바깥에서 이동을 시작하는 거리
+BEAST_OPENING_LEAD = 145     # 초반 거인이 화면 바깥에서 출발할 거리
+BEAST_GROUP_ARRIVAL = 180    # 초반 거인이 화면 안쪽으로 들어오는 거리
+BEAST_GROUP_INTERVAL = 0.38  # 같은 무리의 거인이 출발하는 사이 시간
+BEAST_GIANT_PACE = 1.75      # 짐승 거인 판에서 일반 거인이 달리는 속도 배율
+BEAST_GUARD_INTERVAL = 0.65  # 후속 호위는 한 마리씩 이 간격으로 들어온다
 MUTE = False                  # True 면 배경 음악과 효과음을 모두 끈다
 CAMERA_TEST = True            # 카메라 시험 키: - 뒤로 빼기, = 당기기, 0 되돌리기, C 연출 (짐승 거인 등장처럼)
 BGM_VOLUME = 80               # 배경 음악 크기 (0~128)
@@ -78,6 +183,7 @@ DEATH_ENDINGS = {
             bgm='ending_sad'),     # 거목의 숲(2구간): 슬픈 피아노
 }
 SFX_VOLUME = {'default': 100, 'slash': 80, 'wire': 35, 'giant_attack': 90, 'gate_open': 110, 'skid': 40, 'dash': 70, 'land': 95}
+SFX_VOLUME.update(ending_hooves_group=64, ending_grass=25, ending_bird=70, ending_sand=48)
 
 # 첫 보스(1구간 보스)를 쓰러뜨리기 전까지 나오는 일반 거인 수: {크기: 마리}. 다 나오면 보스를 잡을 때까지 더 안 나온다
 # (처음부터 길에 서 있는 거인 중 보스가 나오는 자리 앞쪽 것도 여기에 든다)
@@ -89,10 +195,11 @@ ERRATIC_FROM = 0.35          # 기행종은 들판을 이만큼(비율) 들어�
 ERRATIC_RATE = 0.12          # 그 뒤로 길에 서 있는 거인 중 기행종 비율 (가끔)
 GIANT_LEAP_GAP = 320.0       # 거인이 길 끝에 오면 같은 층 다음 길이 이만큼 안에 있을 때 건너뛴다 (아니면 아래층으로 떨어진다)
 GIANT_LEAP_RATE = 0.9        # 건너뛸 수 있을 때 건너뛰는 확률 (나머지는 떨어져서 층이 섞인다)
+GIANT_SPAWN_LANE_PAD = 24.0  # 증원이 위층 발판 끝에서 떨어지지 않도록 띄우는 거리
 FIRST_BOSS_RAMP = 15
 
 # 시연용: n 번째 카드 고르기에 반드시 나오는 카드 (upgrade.UPGRADES 의 이름). 비우면 모두 무작위
-DEMO_CARDS = ['회오리 베기 (W)', '동료: 리바이']
+DEMO_CARDS = ['회오리 베기 (W)']
 
 # 글꼴: 갈무리 픽셀 글꼴 (resource/fonts/, SIL OFL 1.1 - Galmuri-OFL.txt)
 # 픽셀 글꼴은 제 크기의 정수배일 때만 또렷하다. 그래서 글자 크기를 아래 (기본 크기: 파일) 중
@@ -102,24 +209,25 @@ FONT_UI = PIXEL_FONTS[11]
 FONT_TITLE = PIXEL_FONTS[11]
 
 # 오브젝트 레이어
-LAYER_BUILDING, LAYER_GIANT, LAYER_ALLY, LAYER_PLAYER, LAYER_PROJECTILE, LAYER_EFFECT = range(6)
+LAYER_WALL_CANNON, LAYER_BUILDING, LAYER_GIANT, LAYER_ALLY, LAYER_PLAYER, LAYER_PROJECTILE, LAYER_EFFECT = range(7)
 
 # 구간 = 이야기의 한 장면. 오른쪽으로 갈수록 이야기가 나아간다.
-#   bg: 배경 그림 번호 (sky_N / far_N / mid_N), prop: 와이어 지점 그림, fx: 떠다니는 입자 움직임
+#   bg: 배경 그림 식별자 (sky_px / far_px / mid_px), prop: 와이어 지점 그림, fx: 떠다니는 입자 움직임
 #   rim · skin · particle · fog: 림 라이트, 거인 피부, 입자, 안개 색
 #   gap: 와이어 지점 간격, kind: 처음부터 서 있는 거인 종류, boss: 처음 들어가면 요새에서 나오는 보스
 #   boss_at: 있으면 보스가 요새가 아니라, 주인공이 구간의 이 비율만큼 들어갔을 때 화면 오른쪽 바깥에서 나온다
-#   story: 처음 들어갈 때 띄우는 한 줄, rest: 쉬어 가는 구간 (가스가 빨리 찬다), crowd: 거인 수 배율 (기본 1)
+#   story: 처음 들어갈 때 띄우는 한 줄, crowd: 거인 수 배율 (기본 1), preset_crowd: 초기 배치만 따로 조절
 ALL_ZONES = [
     dict(name='벽 밖 들판', bg=1, prop='pine', fx='dust', shafts=True,
          rim=(225, 232, 234), skin=(232, 222, 205), particle=(245, 245, 245), fog=(205, 214, 214),
-         gap=(430, 620), kind='normal', mid='grin', mid_at=0.8,   # 금발 거인(중견): 들판 후반에 한 번
+         gap=(430, 620), kind='normal', crowd=1.18,
          story='성문이 열렸다. 넓은 들판 너머, 거인들이 걸어온다'),
     dict(name='거목의 숲', bg=2, prop='bigtree', fx='firefly', shafts=True,
          rim=(170, 225, 140), skin=(176, 196, 168), particle=(200, 255, 120), fog=(80, 120, 92),
-         gap=(190, 290), kind='normal', boss='smart', boss_at=0.75,   # 여성형 거인: 숲 후반부에 나오는 보스
-         crowd=0.45,   # 거인 수 배율: 나무가 빽빽한 숲은 거인을 덜 낸다
-         story='건물만 한 나무 사이를 날아라. 영리한 거인이 뒤쫓는다'),
+         gap=(190, 290), kind='normal',
+         crowd=0.55, preset_crowd=2.10, ambient_cap=4,
+         preset_wake=(900.0, 380.0, 380.0),  # 일부만 먼저 움직이고 나머지는 가까이 올 때까지 대기
+         story='건물만 한 나무가 빽빽하다. 숲 안으로 들어간다'),
     dict(name='달밤의 고성', bg=3, prop='tower', fx='cold', moon=True,
          rim=(150, 182, 255), skin=(170, 180, 214), particle=(190, 210, 255), fog=(80, 96, 140),
          gap=(290, 400), kind='climber', story='무너진 성에 갇혔다. 성벽을 타고 거인이 오른다'),
@@ -132,9 +240,9 @@ ALL_ZONES = [
     dict(name='불타는 마을', bg=4, prop='chimney', fx='ember',
          rim=(255, 150, 80), skin=(214, 150, 122), particle=(255, 170, 70), fog=(160, 84, 56),
          gap=(250, 360), kind='swarm', boss='colossal', story='밤새 행군해 되찾은 마을이 불탄다. 거대한 거인이 깨어난다'),
-    dict(name='처음 본 바다', bg=8, prop='post', fx='sand', rest=True,
+    dict(name='처음 본 바다', bg=8, prop='post', fx='sand',
          rim=(244, 240, 220), skin=(232, 222, 205), particle=(255, 255, 250), fog=(200, 222, 236),
-         gap=(300, 420), kind='normal', story='벽 밖의 끝, 바다다. 잠시 숨을 고르자 (가스가 빨리 찬다)'),
+         gap=(300, 420), kind='normal', story='벽 밖의 끝, 바다다. 잠시 숨을 고르자'),
     dict(name='바다 너머 공업 도시', bg=5, prop='crane', fx='ash',
          rim=(185, 168, 205), skin=(180, 174, 190), particle=(205, 195, 195), fog=(100, 92, 112),
          gap=(270, 380), kind='armed', story='바다를 건넜다. 불빛이 꺼지지 않는 적의 도시'),
@@ -144,25 +252,52 @@ ALL_ZONES = [
 ]
 # 지금 쓰는 구간 (ALL_ZONES 번호). 맵 길이를 고르게 나눠 갖는다. 나머지 구간은 나중에 다시 넣는다
 ZONE_PICK = [0, 1]           # 벽 밖 들판, 거목의 숲
-ZONES = [ALL_ZONES[i] for i in ZONE_PICK]
-ZONE_COUNT = len(ZONES)
-ZONE_W = MAP_LEN // ZONE_COUNT   # 구간 하나의 길이
-MAP_W = ZONE_W * ZONE_COUNT
+ZONE_W = MAP_LEN // len(ZONE_PICK)   # 기존 두 구간의 배치 기준
+MAP_W = MAP_LEN
+SHIGANSHINA_START = 1.30 * ZONE_W  # 숲을 지나 시간시나 구로 들어가는 위치
+FOREST_FEMALE_X = ZONE_W + (SHIGANSHINA_START - ZONE_W) * FOREST_FEMALE_AT
+MIKASA_CARD_X = (ZONE_W + FOREST_FEMALE_X) / 2  # 숲 입구와 여성형 등장 지점 사이의 중간
+BEAST_TOWN = dict(ALL_ZONES[3], name='시간시나 구', bg='beast_town', street=True,
+                  prop='town_beam', gap=(600, 790), kind='normal', crowd=0.8)
+ARMOR_TOWN = dict(ALL_ZONES[3], name='시간시나 구', bg='armor_town', prop='town_beam', kind='normal')
+ZONES = [ALL_ZONES[i] for i in ZONE_PICK] + [BEAST_TOWN]
+ZONE_STARTS = (0.0, float(ZONE_W), SHIGANSHINA_START)
 WALL_X = 150                 # 우리 벽 오른쪽 면
+WALL_HEIGHT = 720            # 성벽 스프라이트의 난간 꼭대기
+WALL_VIEW_MARGIN = 20       # 감시 화면과 위·오른쪽 화면 가장자리 사이 간격
+WALL_VIEW_SIZE = (352, 198)
+WALL_VIEW_ZOOM = 0.85
+WALL_VIEW_LEFT = WALL_X - 390
+WALL_CANNON_FIRST_X = WALL_X - 32
+WALL_CANNON_SPACING = 58.0   # 성벽 바깥쪽 끝 구조물 안의 대포 사이 간격
+WALL_CANNON_PIVOT_Y = WALL_HEIGHT + 24  # 난간 위 포신 회전축 높이
+WALL_CANNON_MOUNT_DROP = 27  # 나무 받침 그림 중심은 포신 회전축보다 아래에 둔다
+WALL_CANNON_VIEW_REACH = 700  # 성벽 가까이에서는 꼭대기까지 화면에 넣는다
+WALL_CANNON_MUZZLE = 59.0    # 성 대포의 회전축에서 포구까지 거리
+WALL_CANNON_FRAME_W = 124    # 성 대포 포신 시트의 프레임 너비
+WALL_CANNON_RELOAD = 1.0     # 대포 한 문이 다음 포탄을 쏘기까지 걸리는 시간
+WALL_CANNON_HITS = {'normal': 10, 'erratic': 16, 'boss': 75}  # 최대 체력에서 처치까지 필요한 명중 수
+WALL_CANNON_RECOIL_TIME = 0.28  # 발사 뒤 조준 각도로 돌아오는 시간
+WALL_CANNON_RECOIL_PITCH = 0.24  # 발사 직후 포신이 위로 들리는 각도 (라디안)
+WALL_CANNON_FLASH_TIME = 0.12  # 발사 순간 포구 화염이 보이는 시간
 FORTRESS_X = MAP_W - 310     # 적 요새 왼쪽 면
 
 
+ZONE_SHIFT = 0.0             # 구간 경계를 이만큼 앞당긴다 (결말: 성문에서 나와 조금만 달리면 모래밭). boss_stage 가 바꾼다
+
+
 def zone_of(x):
-    return max(0, min(ZONE_COUNT - 1, int(x // ZONE_W)))
+    x += ZONE_SHIFT
+    return next(i for i in range(len(ZONES) - 1, -1, -1) if i == 0 or x >= ZONE_STARTS[i])
 
 
 def zone_weights(x, band=600):
     """구간 경계 근처에서는 두 구간을 섞는다. [(구간, 비율), ...]"""
-    b = round(x / ZONE_W) * ZONE_W
-    t = (x - b) / band + 0.5
-    if 0 < b < MAP_W and 0.0 < t < 1.0:
-        t = t * t * (3 - 2 * t)
-        return [(int(b // ZONE_W) - 1, 1.0 - t), (int(b // ZONE_W), t)]
+    for i in range(1, len(ZONES)):
+        t = (x + ZONE_SHIFT - ZONE_STARTS[i]) / band + 0.5
+        if 0.0 < t < 1.0:
+            t = t * t * (3 - 2 * t)
+            return [(i - 1, 1.0 - t), (i, t)]
     return [(zone_of(x), 1.0)]
 
 
@@ -178,3 +313,63 @@ def zone_color(x, key):
 DANGER = (255, 50, 40)       # 거인 공격이 들어올 자리를 칠하는 색
 
 SLASH_REACH = 85.0           # Q 판정을 거인 몸 폭보다 이만큼 더 넓게 봐준다
+
+# 시간시나 갑옷 거인전의 뇌창
+ARMOR_SPEAR_SPEED = 1700.0
+ARMOR_SPEAR_RADIUS = 82.0
+ARMOR_SPEAR_COOLDOWN = 6.0
+ARMOR_SPEAR_DAMAGE = 8.0
+
+# 갑옷 거인 와이어전
+ARMOR_ARENA = (900.0, 3080.0)
+ARMOR_PLAYER_X, ARMOR_BOSS_X = 1240.0, 2220.0
+ARMOR_PLATFORMS = (
+    ((960, 1560), (1700, 2310), (2440, 3020)),
+    ((1050, 1690), (1840, 2440), (2560, 3020)),
+    ((965, 1530), (1660, 2270), (2410, 3000)),
+    ((1110, 1740), (1860, 2450), (2580, 3020)),
+    ((980, 1540), (1670, 2290), (2420, 3010)),
+)
+ARMOR_ARENA_HP = 320.0
+ARMOR_ARENA_HEIGHT = 655.0
+ARMOR_ARENA_PLATES = 2
+ARMOR_ARENA_SPEAR_CD = 5.6
+ARMOR_ENTRY_FORWARD = 220.0  # 짐승 거인을 쓰러뜨린 뒤 앞으로 이동하면 갑옷 거인전이 시작된다
+ARMOR_ENTRY_DELAY = 0.85     # 짐승 거인이 쓰러진 직후 잠깐 남겨 두는 시간
+ARMOR_ENTRY_BLEND = 1.2      # 성벽 안쪽 마을 배경이 나타나는 시간
+THUNDER_SPEAR_DRAW_W = 48.0
+ARMOR_ARENA_SPEAR_HIT = (14.0, 23.0, 38.0)  # 몸통, 갑옷, 열린 목덜미
+ARMOR_ARENA_TITAN_TIME = 9.0
+ARMOR_ARENA_OPEN = 1.75
+ARMOR_ARENA_SPEAR_OPEN = 2.6
+ARMOR_ARENA_COVER = 0.62         # 공격받은 뒤 팔을 들어 목덜미를 가리는 시간
+ARMOR_ARENA_BACKSTEP = (0.65, 260.0)  # 물러나는 시간과 거리
+ARMOR_WAVE_SPEED = 960.0
+ARMOR_WAVE_REACH = 590.0
+ARMOR_WAVE_WIDTH = 54.0
+ARMOR_NEAR_MISS = (165.0, 150.0)   # 위험 범위 옆·위아래에서 피했을 때 생기는 빈틈
+ARMOR_WARNING_LAST = 0.48          # 타격 직전 범위를 가장 선명하게 표시하는 시간
+ARMOR_ARENA_PATTERNS = {      # 기본 예고 시간, 타격 뒤 회복 시간, 피해 단계
+    'charge': (0.94, 0.48, 3),
+    'sweep': (0.92, 0.46, 2),
+    'stomp': (0.98, 0.68, 2),
+    'slam': (1.13, 0.47, 3),
+    'follow': (0.74, 0.52, 2),
+    'counter': (0.81, 0.52, 2),
+}
+
+# 시간시나 갑옷 거인의 공격 (시간, 타격 구간, 키 대비 사거리, 피해, 밀어내기, 예고)
+ARMOR_SPECIALS = {
+    'armor_combo': (1.9, ((0.36, 0.47), (0.69, 0.80)), 0.46, 8.0, 145.0, '연속 펀치! 두 번째 타격까지 A로 막아라'),
+    'armor_stomp': (1.75, ((0.69, 0.83),), 0.57, 13.0, 205.0, '발 구르기! 붉은 범위 밖으로 벗어나라'),
+    'armor_grab': (1.45, ((0.62, 0.78),), 0.34, 14.0, 240.0, '붙잡기! 막기를 풀고 뒤로 빠져라'),
+}
+
+# 초대형 거인 (2판): 왼쪽의 계단을 오르며, 위아래 번갈아 뿜는 증기를 피한다
+COLOSSAL_STEAM_ON = 3.0      # 예고 뒤 실제로 증기를 뿜는 시간
+COLOSSAL_STEAM_OFF = 4.5     # 증기 사이에 이동하거나 공격할 시간
+COLOSSAL_STEAM_WARN = 1.0    # 붉은 위험 구역을 먼저 보여 주는 시간
+COLOSSAL_STEAM_R = 1040.0    # 증기 열기가 닿는 가로 거리 (몸 가운데에서)
+COLOSSAL_STEAM_SPLIT = LANE_Y[FLOORS_MAX // 2]  # 위·아래 증기 구역을 나누는 높이
+COLOSSAL_STEAM_GUARD = 0.2   # 증기가 목덜미를 덮을 때 들어가는 피해 비율
+COLOSSAL_STAIRS = (2600.0, 160.0)   # 계단이 깔리는 범위: 초대형 앞(왼쪽)으로 이만큼 ~ 이만큼

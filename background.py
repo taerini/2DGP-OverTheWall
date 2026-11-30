@@ -9,6 +9,9 @@ import render
 from config import *
 
 FAR_P, MID_P, FOG_P = 0.12, 0.4, 0.65
+STREET_LEAD = 420                # 마을 입구 전부터 화면 왼쪽에 보이는 거리
+SEA_FPS = 5.0     # 먼 층을 여러 장으로 그린 구간(결말의 바다: far_px_N_0, _1 …)은 1초에 이만큼 넘겨 물결이 일렁인다
+SEA_HORIZON_Y = 118 * 3  # 바다 그림의 위에서부터 수평선까지 (tools/make_bg_px.py)
 # 카메라를 뒤로 뺄 때 층마다 줄어드는 정도 (0 = 하늘처럼 그대로, 1 = 땅과 똑같이). 멀수록 덜 준다
 FAR_DEPTH, MID_DEPTH, FOG_DEPTH = 0.3, 0.6, 0.75
 LANE_DROP = 20    # 발판 그림 아래끝이 길 높이보다 내려가는 만큼 (그림 높이 24, 풀 윗면이 길 높이)
@@ -19,11 +22,40 @@ def px(name):
     return render.image(name, pixel=True)
 
 
+def sand_weight(x):
+    """그 자리 바닥이 모래인 정도 0~1 (구간 경계에서는 섞인다)"""
+    return sum(w for z, w in zone_weights(x, 1600) if ZONES[z].get('ground') == 'sand')
+
+
+def grass_weight(x):
+    return min(1.0, (1.0 - sand_weight(x)) * 5)
+
+
 class Background:
     def __init__(self):
+        self.after_mid = None    # 언덕 층 바로 앞에 덧그리는 함수 (판이 정한다)
+        self.mid_k = 1.0         # 언덕 층을 얼마나 보일지 (결말: 벽 너머로는 언덕이 없다)
         self.sky = [px(f"sky_px_{z['bg']}.png") for z in ZONES]
         self.far = [px(f"far_px_{z['bg']}.png") for z in ZONES]
+        self.far_frames = []                     # 구간마다 일렁이는 장들 (없으면 빈 목록)
+        for z in ZONES:
+            frames = []
+            while os.path.exists(f"resource/far_px_{z['bg']}_{len(frames)}.png"):
+                frames.append(px(f"far_px_{z['bg']}_{len(frames)}.png"))
+            self.far_frames.append(frames)
+        self.t = 0.0
+        self.town_transition = None
+        self.town_mix = 0.0
+        self.flares = []
+        self.ending = False
+        self.fire_origin = None
+        self.fire_time = 0.0
         self.mid = [px(f"mid_px_{z['bg']}.png") for z in ZONES]
+        self.streets = {}
+        for i, zone in enumerate(ZONES):
+            bg = zone['bg']
+            if zone.get('street') and bg not in self.streets:
+                self.streets[bg] = (px(f'street_px_{bg}.png'), ZONE_STARTS[i])
         # 와이어 지점 나무: 종류별 그림이 있으면(prop_px_이름_0.png …) 나무마다 섞어 쓴다
         self.prop_img = []
         for z in ZONES:
@@ -37,6 +69,7 @@ class Background:
         self.lane_left = px('lane_px_left.png')
         self.lane_right = px('lane_px_right.png')
         self.ground = px('ground_px.png')
+        self.sand = px('ground_sand_px.png')     # 모래밭 구간(ground='sand')의 바닥
         self.moon = render.image('moon.png')
         self.fog = render.image('fog.png')
         self.shafts = render.image('shafts.png')
@@ -51,7 +84,14 @@ class Background:
                 random.uniform(0, 6.28), random.uniform(0.6, 1.4), random.uniform(0.3, 1.0)]
 
     def update(self, dt):
+        self.t += dt
         self.time += dt
+        self.flares = [(x, age + dt, color) for x, age, color in self.flares
+                       if age + dt < FLARE_RISE + FLARE_HOLD + FLARE_FADE]
+        if self.town_transition:
+            self.town_mix = min(1.0, self.town_mix + dt / ARMOR_ENTRY_BLEND)
+        if self.fire_origin is not None:
+            self.fire_time += dt
         cx = camera.center_x()
         fx = ZONES[max(zone_weights(cx), key=lambda p: p[1])[0]]['fx']
         for p in self.particles:
@@ -84,35 +124,150 @@ class Background:
                 p[0] = -10
 
     # ------------------------------------------------ 그리기
-    def tile(self, img, parallax, y, alpha, depth):
+    def launch_flare(self, color):
+        """먼 배경 좌표에 신호탄을 고정한다. 남아 있는 연기 오른쪽만 고른다."""
+        scale = camera.layer_zoom(FAR_DEPTH)
+        left = camera.x * FAR_P
+        step = SCREEN_W / (scale * FLARE_ZONES)
+        rightmost = max((x for x, _, _ in self.flares), default=left - step)
+        wall_screen, _ = camera.to_window(WALL_X, 0)
+        visible_from = left + max(0, wall_screen + 62) / scale
+        choices = []
+        for i in range(FLARE_ZONES):
+            lo = max(left + (i + 0.16) * step, rightmost + step * 0.3, visible_from)
+            hi = left + (i + 0.84) * step
+            if lo < hi:
+                choices.append((lo, hi))
+        if not choices:
+            return False
+        self.flares.append((random.uniform(*random.choice(choices)), 0.0, color))
+        return True
+
+    def draw_flares(self):
+        if not self.flares:
+            return
+        scale = camera.layer_zoom(FAR_DEPTH)
+        camera.world_scale(scale)
+        img = render.image('flare_column.png')
+        base = 185 + SCREEN_H * (1 - 1 / scale) - camera.y * FAR_DEPTH
+        for x, age, color in self.flares:
+            height = int(img.h * min(1.0, age / FLARE_RISE) ** 0.65)
+            if height == 0:
+                continue
+            opacity = 0.83 * min(1.0, (FLARE_RISE + FLARE_HOLD + FLARE_FADE - age) / FLARE_FADE)
+            render.tint(img, FLARE_COLORS[color], opacity)
+            img.clip_draw_to_origin(0, 0, img.w, height, x - camera.x * FAR_P - 36,
+                                    base, 72, 420 * height / img.h)
+        render.untint(img)
+        camera.screen_scale()
+
+    def ignite_town(self, x):
+        self.fire_origin, self.fire_time = x, 0.0
+
+    def draw_town_fire(self):
+        camera.screen_scale()
+        origin, _ = camera.to_window(self.fire_origin, 0)
+        spread = (230 + self.fire_time * 1180) * camera.zoom
+        softness = max(88, 580 * camera.zoom)
+        strength = min(1.0, self.fire_time / 0.65)
+        for x in range(0, SCREEN_W, 20):
+            heat = strength * camera.smooth((spread - abs(x + 10 - origin)) / softness)
+            if heat > 0:
+                render.rect(x, 0, x + 20, SCREEN_H, (87, 26, 19), 122 * heat)
+        img = render.image('town_fire_px.png', pixel=True)
+        fog = render.image('puff.png')
+        depth_zoom = camera.layer_zoom(MID_DEPTH)
+        offset = camera.x * MID_P
+        first = int(offset // 117)
+        for n in range(first - 1, first + int(SCREEN_W / (117 * depth_zoom)) + 2):
+            x = (n * 117 - offset + (n * 47 % 53)) * depth_zoom
+            heat = strength * camera.smooth((spread - abs(x - origin)) / softness)
+            if heat <= 0:
+                continue
+            y = (130 + n * 19 % 95 - camera.y * MID_DEPTH) * depth_zoom
+            if y < -90:
+                continue
+            render.tint(fog, (70, 44, 47), 0.45 * heat)
+            fog.draw(x + 16, y + 95, 126 * depth_zoom, 240 * depth_zoom)
+            frame = int(self.fire_time * 9 + n * 3) % 4
+            img.opacify(0.77 * heat)
+            img.clip_draw(frame * 48, 0, 48, 48, x, y, 98 * depth_zoom, 105 * depth_zoom)
+        render.untint(fog)
+        img.opacify(1.0)
+
+    def enter_armor_town(self):
+        bg = ARMOR_TOWN['bg']
+        self.town_transition = tuple(px(f'{layer}_px_{bg}.png') for layer in ('sky', 'far', 'mid'))
+        self.town_mix = 0.0
+
+    def tile(self, img, parallax, y, alpha, depth, *, street_start=None, bottom_crop=0, weight=None):
         """img 를 가로로 이어 깐다. depth 만큼 카메라 배율을 따라 줄어든다 (화면 바닥에 붙인 채)"""
         if alpha <= 0.01:
             return
         s = camera.layer_zoom(depth)
         camera.world_scale(s)
         img.opacify(alpha)
+        b = SCREEN_H * (1 - 1 / s) - camera.y * depth   # 위로 올라가면 가까운 층일수록 많이 내려간다
+        if street_start is not None:
+            sx = -(camera.x - street_start) * parallax - STREET_LEAD
+            if -img.w < sx < SCREEN_W / s:
+                img.draw_to_origin(sx, y + b)
+            return
         off = -(camera.x * parallax) % img.w
         sx = off - img.w
-        b = SCREEN_H * (1 - 1 / s)
         while sx < SCREEN_W / s:
-            img.draw_to_origin(sx, y + b)
+            if weight:
+                start = max(0, int(-sx) // 24 * 24)
+                end = min(img.w, int(SCREEN_W / s - sx) + 24)
+                for col in range(start, end, 24):
+                    width = min(24, img.w - col)
+                    opacity = alpha * weight((sx + col + width / 2) * s)
+                    if opacity > 0.01:
+                        img.opacify(opacity)
+                        img.clip_draw_to_origin(col, 0, width, img.h, sx + col, y + b)
+            elif bottom_crop:
+                img.clip_draw_to_origin(0, bottom_crop, img.w, img.h - bottom_crop, sx, y + b + bottom_crop)
+            else:
+                img.draw_to_origin(sx, y + b)
             sx += img.w
 
     def draw_back(self):
         cx = camera.center_x()
-        weights = zone_weights(cx)
+        weights = zone_weights(cx, 2000 if self.ending else 600)
         camera.screen_scale()                   # 하늘과 달은 줄이지 않는다
         # 하늘: 첫 구간을 깔고 다음 구간을 겹친다
         for i, (z, w) in enumerate(weights):
             self.sky[z].opacify(1.0 if i == 0 else w)
             self.sky[z].draw_to_origin(0, 0, SCREEN_W, SCREEN_H)
+        self.draw_flares()
         for z, w in weights:
             if ZONES[z].get('moon'):
                 self.moon.opacify(w)
                 self.moon.draw(1010 - camera.x * 0.02 % 200, 560)
-            self.tile(self.far[z], FAR_P, 0, w, FAR_DEPTH)
+            frames = self.far_frames[z]
+            img = frames[int(self.t * SEA_FPS) % len(frames)] if frames else self.far[z]
+            sea_mix = 1.0 - self.mid_k if self.ending and ZONES[z].get('ground') == 'sand' else 1.0
+            if self.ending and ZONES[z].get('ground') == 'sand':
+                self.tile(img, FAR_P, 0, w * self.mid_k, FAR_DEPTH, bottom_crop=img.h - SEA_HORIZON_Y)
+            self.tile(img, FAR_P, 0, 0.0 if ZONES[z].get('hide_far') else w * sea_mix, FAR_DEPTH)
         for z, w in weights:
-            self.tile(self.mid[z], MID_P, -40, w, MID_DEPTH)
+            if self.ending and ZONES[z].get('ground') == 'sand':
+                self.tile(self.mid[z], MID_P, -40, self.mid_k, MID_DEPTH,
+                          weight=lambda sx: sand_weight(camera.x + sx / camera.zoom))
+            else:
+                self.tile(self.mid[z], MID_P, -40, 0.0 if ZONES[z].get('hide_mid') else w * self.mid_k, MID_DEPTH)
+        for bg, (img, start) in self.streets.items():
+            alpha = sum(w for z, w in weights if ZONES[z]['bg'] == bg)
+            self.tile(img, MID_P, -40, alpha * self.mid_k, MID_DEPTH, street_start=start)
+        if self.town_transition:
+            sky, far, mid = self.town_transition
+            camera.screen_scale()
+            sky.opacify(self.town_mix)
+            sky.draw_to_origin(0, 0, SCREEN_W, SCREEN_H)
+            self.tile(far, FAR_P, 0, self.town_mix, FAR_DEPTH)
+            self.tile(mid, MID_P, -40, self.town_mix, MID_DEPTH)
+        if self.after_mid:
+            self.after_mid()                    # 판마다 언덕 앞에 그리는 것 (결말의 벽)
         # 안개 띠
         s = camera.layer_zoom(FOG_DEPTH)
         camera.world_scale(s)
@@ -130,10 +285,24 @@ class Background:
             self.fog.draw_to_origin(sx, 250 + b, 512, 160)
             sx += 512
         render.untint(self.fog)
+        if self.fire_origin is not None:
+            self.draw_town_fire()
         camera.world_scale()                    # 이 뒤로는 세상 배율 (거인, 땅, 주인공)
 
+    def draw_lane(self, x1, x2, ly):
+        """위층 발판 하나"""
+        self.draw_strip(self.lane_mid, x1, x2, ly - LANE_DROP, 128)
+        sx, sy = camera.to_screen(x1, ly - LANE_DROP)
+        img = self.lane_left
+        render.tint(img, zone_color(x1, 'rim'))
+        img.draw_to_origin(sx - 18, sy)
+        sx, sy = camera.to_screen(x2, ly - LANE_DROP)
+        img = self.lane_right
+        render.tint(img, zone_color(x2, 'rim'))
+        img.draw_to_origin(sx - 6, sy)
+
     def draw_terrain(self):
-        for i in range(FLOORS):
+        for i in range(map_data.top_floor() + 1):
             ly = LANE_Y[i]
             for x1, x2 in map_data.lanes[i]:
                 if not camera.visible(x1, x2):
@@ -141,17 +310,11 @@ class Background:
                 if i == 0:
                     _, bottom = camera.to_screen(0, ly - 78)
                     render.rect(0, camera.bottom(), camera.view_w(), bottom + 2, GROUND_FILL)   # 땅 그림 아래 빈칸
-                    self.draw_strip(self.ground, x1, x2, ly - 78, self.ground.w)
+                    self.draw_strip(self.ground, x1, x2, ly - 78, self.ground.w,
+                                    grass_weight if self.ending else None)
+                    self.draw_strip(self.sand, x1, x2, ly - 78, self.sand.w, sand_weight)   # 모래밭: 풀밭 위에 섞어 덮는다
                 else:
-                    self.draw_strip(self.lane_mid, x1, x2, ly - LANE_DROP, 128)
-                    sx, sy = camera.to_screen(x1, ly - LANE_DROP)
-                    img = self.lane_left
-                    render.tint(img, zone_color(x1, 'rim'))
-                    img.draw_to_origin(sx - 18, sy)
-                    sx, sy = camera.to_screen(x2, ly - LANE_DROP)
-                    img = self.lane_right
-                    render.tint(img, zone_color(x2, 'rim'))
-                    img.draw_to_origin(sx - 6, sy)
+                    self.draw_lane(x1, x2, ly)
             for ax, _, z in map_data.anchors[i]:
                 if not camera.visible(ax - 70, ax + 70):
                     continue
@@ -161,19 +324,26 @@ class Background:
                 sx, sy = camera.to_screen(ax, ly)
                 img.draw(sx, sy + img.h / 2 - 1)
 
-    def draw_strip(self, img, x1, x2, y, tw):
-        """img 를 tw 폭 타일로 x1~x2 에 깐다. 타일마다 그 자리 구간 색으로 물들인다."""
-        x = x1 + max(0, int((camera.x - tw - x1) // tw)) * tw
+    def draw_strip(self, img, x1, x2, y, tw, weight=None):
+        """img 를 tw 폭 타일로 x1~x2 에 깐다. 타일마다 그 자리 구간 색으로 물들인다.
+        weight(x) 를 주면 그 자리에서 그만큼만 보이게 (0 이면 건너뛴다)"""
+        step = 64 if weight else tw
+        x = x1 + max(0, int((camera.x - step - x1) // step)) * step
         end = min(x2, camera.x + camera.view_w() + tw)
         while x < end:
-            w = min(tw, x2 - x)
-            render.tint(img, zone_color(x + w / 2, 'rim'))
+            source_x = int((x - x1) % tw) if weight else 0
+            w = min(step, tw - source_x, x2 - x)
+            a = 1.0 if weight is None else weight(x + w / 2)
+            if a <= 0.01:
+                x += w
+                continue
+            render.tint(img, zone_color(x + w / 2, 'rim'), a)
             sx, sy = camera.to_screen(x, y)
             if w >= tw:
                 img.draw_to_origin(sx, sy)
             else:
-                img.clip_draw_to_origin(0, 0, int(w), img.h, sx, sy)
-            x += tw
+                img.clip_draw_to_origin(source_x, 0, int(w), img.h, sx, sy)
+            x += w
 
     def draw_front(self):
         camera.screen_scale()                   # 빛줄기·입자·비네트는 화면에 붙은 효과: 줄이지 않는다
@@ -193,5 +363,22 @@ class Background:
             s = 6 * size if fx in ('firefly', 'ember') else 4 * size
             self.dot.draw(x, y, s, s)
         render.untint(self.dot)
+        if self.ending and self.mid_k > 0:
+            self.draw_sand_dust()
         self.vignette.opacify(1.0)
         self.vignette.draw_to_origin(0, 0, SCREEN_W, SCREEN_H)
+
+    def draw_sand_dust(self):
+        strength = sand_weight(camera.center_x()) * self.mid_k
+        if strength <= 0.01:
+            return
+        haze = render.image('puff.png')
+        _, ground_y = camera.to_window(0, LANE_Y[0])
+        for i in range(14):
+            phase = i * 3.73
+            x = (i * 103 - self.t * (90 + 23 * (i % 4))) % (SCREEN_W + 320) - 160
+            y = ground_y + 7 + (i % 5) * 8 + 8 * math.sin(self.t + phase)
+            gust = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(1.3 * self.t + phase)) ** 2
+            render.tint(haze, (230, 207, 160), 0.39 * strength * gust)
+            haze.draw(x, y, 155 + (i % 3) * 46, 20 + (i % 4) * 6)
+        render.untint(haze)

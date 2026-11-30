@@ -140,7 +140,7 @@ class Titan:
             if not (-g.size * 0.1 < rel < reach + g.size * 0.15):
                 continue
             floor = max(0, min(FLOORS - 1, round((g.y - LANE_BASE) / LANE_GAP)))   # 거인이 선 층
-            if not lo <= floor <= hi:
+            if g.kind != 'armor_boss' and not lo <= floor <= hi:
                 continue
             dmg = g.max_hp * boss_rate if g.boss else g.max_hp * mult
             before = g.hp
@@ -196,10 +196,10 @@ def draw_bite(p, t, look=None):
         BITE[0] = render.image('hero_bite.png', pixel=True)
         BITE[1] = render.image('hero_bite_white.png', pixel=True)
     fr = min(BITE_N - 1, int(t / BITE_TIME * BITE_N))
-    import player as player_mod
-    size = player_mod.DRAW
+    sh = p.sheet                         # 손 깨무는 그림은 주인공 시트와 같은 칸 크기로 그린다
+    size = sh.draw
     sx, sy = camera.to_screen(p.x, p.y)
-    h = (player_mod.CELL / 2 - player_mod.BASE) * size / player_mod.CELL
+    h = (sh.cell / 2 - sh.base) * size / sh.cell
     img = BITE[1] if look == 'white' else BITE[0]
     if look == 'black':
         render.tint(img, (0, 0, 0), 1.0)

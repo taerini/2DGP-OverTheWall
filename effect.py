@@ -86,6 +86,26 @@ def burst(x, y, n=10, color=(255, 170, 80), size=40, speed=160):
                                    math.cos(a) * v, math.sin(a) * v, 0.9), LAYER_EFFECT)
 
 
+class CannonFlash:
+    """성 대포가 발사된 방향으로 짧게 뻗는 포구 화염."""
+
+    def __init__(self, x, y, angle, life):
+        self.img = render.image('wall_cannon_flash.png', pixel=True)
+        self.x, self.y = x + math.cos(angle) * 18, y + math.sin(angle) * 18
+        self.angle, self.life, self.remaining = angle, life, life
+
+    def update(self, dt):
+        self.remaining -= dt
+        if self.remaining <= 0:
+            game_world.remove_object(self)
+
+    def draw(self):
+        sx, sy = camera.to_screen(self.x, self.y)
+        self.img.opacify(self.remaining / self.life)
+        self.img.composite_draw(self.angle, '', sx, sy)
+        self.img.opacify(1.0)
+
+
 class Spark:
     def __init__(self, x, y, color=(255, 255, 255)):
         self.img = render.image('dot.png')

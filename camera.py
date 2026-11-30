@@ -10,6 +10,7 @@ to_screen 이 세상 좌표를 이 좌표로 바꿔 주므로 그리는 쪽은 �
 연출: play([...]) 에 장면 목록을 주면 카메라가 그 순서대로 움직이고, 끝나면 다시 주인공을 따라간다.
 """
 import random
+from contextlib import contextmanager
 
 from sdl2 import SDL_RenderSetScale
 import pico2d.pico2d as p2
@@ -20,6 +21,7 @@ FOLLOW_AT = 0.42        # 따라갈 때 주인공을 화면 왼쪽에서 이 비
 MIN_X = -260.0          # 왼쪽 끝: 우리 벽이 화면 왼쪽에 넓게 보이게 맵 밖까지 조금 더 보여 준다
 ZOOM_MIN, ZOOM_MAX = 0.4, 1.4
 ZOOM_FOLLOW = 3.0       # 따라갈 때 배율이 목표 배율로 다가가는 빠르기 (클수록 빠르게)
+TRACK_BLEND = 0.5       # 연출에서 움직이는 것을 따라가기 시작할 때 붙는 시간
 BAR_H = 64              # 연출 때 위아래에 깔리는 검은 띠 높이 (화면 픽셀)
 
 x = 0.0                 # 보이는 세상의 왼쪽 끝
@@ -36,6 +38,10 @@ shots = []
 shot_t = 0.0
 shot_from = None        # 이번 장면을 시작할 때의 (가운데 x, 아래 y, 배율)
 bars = 0.0              # 검은 띠가 나온 정도 0~1
+cinema = False          # 결말처럼 영화 장면: 연출이 없어도 검은 띠를 계속 두른다
+bar_h = BAR_H           # 지금 검은 띠 높이
+follow_y = 0.0          # 따라갈 때의 화면 아래 끝 높이 (높은 층에 오르면 위로 따라간다)
+right_edge = MAP_W       # 이어지는 초대형 거인 연출에서는 오른쪽에 원경을 더 보여 준다
 
 
 # ------------------------------------------------ 보이는 범위
@@ -57,7 +63,7 @@ def center_x():
 
 
 def clamp_x(v):
-    return max(MIN_X, min(MAP_W - view_w(), v))
+    return max(MIN_X, min(right_edge - view_w(), v))
 
 
 # ------------------------------------------------ 좌표 바꾸기
@@ -101,6 +107,18 @@ def layer_zoom(depth):
     return 1 - (1 - zoom) * depth
 
 
+@contextmanager
+def fixed_view(left, bottom_y, scale):
+    """보조 화면을 그리는 동안에만 카메라 좌표와 흔들림을 바꾼다."""
+    global x, y, zoom, shake_dx, shake_dy
+    original = x, y, zoom, shake_dx, shake_dy
+    x, y, zoom, shake_dx, shake_dy = left, bottom_y, scale, 0.0, 0.0
+    try:
+        yield
+    finally:
+        x, y, zoom, shake_dx, shake_dy = original
+
+
 # ------------------------------------------------ 움직임
 def reset(tx):
     global x
@@ -132,16 +150,17 @@ def smooth(t):
     return t * t * (3 - 2 * t)
 
 
-def update(tx, dt):
+def update(tx, dt, *, max_zoom=None):
     global x, y, zoom, shake_time, shake_dx, shake_dy, shake_amp, shot_t, shot_from, bars
     if shots:
         update_shot(tx, dt)
     else:
-        zoom += (target_zoom - zoom) * min(1.0, dt * ZOOM_FOLLOW)
+        desired_zoom = min(target_zoom, max_zoom) if max_zoom is not None else target_zoom
+        zoom += (desired_zoom - zoom) * min(1.0, dt * ZOOM_FOLLOW)
         k = min(1.0, dt * 5)
         x = clamp_x(x + (tx - view_w() * follow_at - x) * k)
-        y += (0.0 - y) * k
-    bars += ((1.0 if shots else 0.0) - bars) * min(1.0, dt * 6)
+        y += (follow_y - y) * k
+    bars += ((1.0 if shots or cinema else 0.0) - bars) * min(1.0, dt * 6)
     shake_time = max(0.0, shake_time - dt)
     if shake_time > 0:
         a = shake_amp * min(1.0, shake_time * 6)
@@ -158,11 +177,15 @@ def update_shot(tx, dt):
     fx, fy, fz = shot_from
     tz = s.get('zoom', zoom)
     ty = s.get('y', 0.0)
-    if s.get('x') is None:          # 주인공 쪽으로: 따라가기 자리 (주인공이 움직여도 따라간다)
+    if s.get('track') is not None:  # 움직이는 것(날아가는 바위)을 따라간다: 잠깐 사이에 붙어서 그 뒤로는 그대로 따라간다
+        gx = s['track']()
+        k = smooth(min(1.0, shot_t / TRACK_BLEND))
+    elif s.get('x') is None:        # 주인공 쪽으로: 따라가기 자리 (주인공이 움직여도 따라간다)
         gx = tx - SCREEN_W / tz * follow_at + SCREEN_W / tz / 2
+        k = smooth(shot_t / max(0.01, s.get('move', 1.0)))
     else:
         gx = s['x']
-    k = smooth(shot_t / max(0.01, s.get('move', 1.0)))
+        k = smooth(shot_t / max(0.01, s.get('move', 1.0)))
     zoom = fz + (tz - fz) * k
     cx = fx + (gx - fx) * k
     y = fy + (ty - fy) * k
@@ -184,6 +207,6 @@ def draw_bars():
     if bars < 0.01:
         return
     import render
-    h = BAR_H * bars
+    h = bar_h * bars
     render.rect(0, 0, SCREEN_W, h, (0, 0, 0), 255)
     render.rect(0, SCREEN_H - h, SCREEN_W, SCREEN_H, (0, 0, 0), 255)

@@ -11,9 +11,11 @@ CARD_GAP = 28
 ICON_U = 6               # 아이콘 한 칸 크기 (8칸 → 48px)
 
 # 카드 종류: 이름에 들어간 말로 고른다 → (분류 이름, 종류 색, 아이콘)
+SKILL_GOLD = (244, 203, 100)
 KINDS = [
     (('칼날',), '공격', (232, 96, 84), 'sword'),
-    (('회오리',), '공격', (186, 146, 246), 'swirl'),
+    (('회오리',), '공격', SKILL_GOLD, 'swirl'),
+    (('뇌창',), '장비', SKILL_GOLD, 'spear'),
     (('가스',), '기동', (110, 184, 240), 'gas'),
     (('와이어',), '기동', (110, 210, 200), 'hook'),
     (('동료',), '동료', (130, 196, 110), 'ally'),
@@ -62,7 +64,7 @@ chosen = False
 
 
 def card_rect(i):
-    x = SCREEN_W / 2 + (i - 1) * (CARD_W + CARD_GAP) - CARD_W / 2
+    x = SCREEN_W / 2 + (i - (len(choices) - 1) / 2) * (CARD_W + CARD_GAP) - CARD_W / 2
     y = SCREEN_H / 2 - CARD_H / 2 - 20
     return x, y, x + CARD_W, y + CARD_H
 
@@ -113,7 +115,7 @@ def handle_events():
             choose(event.key - SDLK_1)
         elif event.type == SDL_MOUSEMOTION:
             hover = pick_at(event.x, SCREEN_H - 1 - event.y)
-            play_mode.player.mouse = (event.x, SCREEN_H - 1 - event.y)
+            play_mode.set_mouse(event)
         elif event.type == SDL_MOUSEBUTTONDOWN and event.button == SDL_BUTTON_LEFT:
             choose(pick_at(event.x, SCREEN_H - 1 - event.y))
 
@@ -128,7 +130,8 @@ def draw():
     play_mode.render_scene()
     render.rect(0, 0, SCREEN_W, SCREEN_H, (0, 0, 0), 160)
     render.text('강화 선택', SCREEN_W / 2, 600, 34, (245, 240, 230), 'center', FONT_TITLE)
-    render.text('1 · 2 · 3 키 또는 클릭', SCREEN_W / 2, 562, 15, (200, 200, 200), 'center')
+    keys = ' · '.join(str(i + 1) for i in range(len(choices)))
+    render.text(f'{keys} 키 또는 클릭', SCREEN_W / 2, 562, 15, (200, 200, 200), 'center')
     for i, (name, desc, _, _, _) in enumerate(choices):
         draw_card(i, name, desc)
     update_canvas()
@@ -142,10 +145,12 @@ def draw_card(i, name, desc):
     b, tp = b + lift, tp + lift
     a = 255 * pop
     label, col, icon = kind_of(name)
+    gold = icon in ('spear', 'swirl')
     cx = (l + r) / 2
     # 몸통: 반투명 판 + 1px 테두리. 마우스를 올리면 종류 색 테두리
-    render.rect(l, b, r, tp, render.shade(CARD_BODY, 8) if hot else CARD_BODY, 242 * pop)
-    if hot:
+    body = (43, 33, 20) if gold else CARD_BODY
+    render.rect(l, b, r, tp, render.shade(body, 8) if hot else body, 242 * pop)
+    if hot or gold:
         outline(l, b, r, tp, col, a, 2)
     else:
         outline(l, b, r, tp, CARD_LINE, 60 * pop)
@@ -158,9 +163,16 @@ def draw_card(i, name, desc):
     cy = tp - 92
     render.rect(cx - 38, cy - 38, cx + 38, cy + 38, col, 28 * pop)
     bob = 2 if hot and int(t * 4) % 2 else 0
-    render.pixel_map(ICONS[icon], cx - 4 * ICON_U, cy - 4 * ICON_U + bob, ICON_U, ICON_COLORS, a)
+    if icon == 'spear':
+        art = render.image('thunder_spear.png', pixel=True)
+        art.opacify(pop)
+        art.composite_draw(0.55, '', cx, cy + bob, 62, 62 * art.h / art.w)
+        art.opacify(1.0)
+    else:
+        colors = dict(ICON_COLORS, P=col) if gold else ICON_COLORS
+        render.pixel_map(ICONS[icon], cx - 4 * ICON_U, cy - 4 * ICON_U + bob, ICON_U, colors, a)
     # 이름과 짧은 구분선
-    render.text(name, cx, tp - 156, 20, TEXT_MAIN, 'center', alpha=pop, shadow=False)
+    render.text(name, cx, tp - 156, 20, col if gold else TEXT_MAIN, 'center', alpha=pop, shadow=False)
     render.rect(cx - 14, tp - 176, cx + 14, tp - 174, col, 200 * pop)
     # 설명 (세 줄까지)
     words, lines, cur = desc.split(' '), [], ''

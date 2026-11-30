@@ -1,5 +1,5 @@
 # 이벤트는 (종류, 값) 튜플이다.
-#   ('WIRE', 와이어 지점), ('ARRIVE', None), ('FALL', None), ('LAND', None), ('TORNADO', 거인)
+#   ('WIRE', 와이어 지점), ('ARRIVE', 착지할 발판 또는 None), ('FALL', None), ('LAND', 와이어 착지 여부), ('TORNADO', 거인)
 
 
 def wire_fire(e):

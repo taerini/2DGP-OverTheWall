@@ -1,0 +1,55 @@
+{
+  "cell": 256,
+  "foot": 235,
+  "height": 184,
+  "rows": {
+    "charge": {
+      "frames": 9,
+      "hit": 6,
+      "travel_start": 5
+    },
+    "sweep": {
+      "frames": 9,
+      "hit": 7
+    },
+    "stomp": {
+      "frames": 9,
+      "hit": 6
+    },
+    "slam": {
+      "frames": 12,
+      "hit": 7,
+      "travel_start": 3,
+      "lift": [
+        0,
+        0,
+        0,
+        0,
+        57,
+        60,
+        57,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "follow": {
+      "frames": 9,
+      "hit": 6
+    },
+    "counter": {
+      "frames": 9,
+      "hit": 6
+    },
+    "cover": {
+      "frames": 9,
+      "hit": null
+    },
+    "backstep": {
+      "frames": 9,
+      "hit": null
+    }
+  }
+}

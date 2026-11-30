@@ -1,6 +1,7 @@
 """배경 음악과 효과음. 같은 곡을 이미 틀고 있으면 처음부터 다시 틀지 않는다 (모드가 바뀌어도 이어서 흐르게)."""
 from pico2d import load_music, load_wav
-from sdl2.sdlmixer import Mix_FadeInMusic, Mix_FadeOutMusic, Mix_PlayingMusic
+from sdl2.sdlmixer import (Mix_FadeInChannel, Mix_FadeInMusic, Mix_FadeOutMusic,
+                           Mix_HaltChannel, Mix_HaltMusic, Mix_PlayingMusic)
 
 import camera
 from config import BGM_VOLUME, MUTE, SFX_VOLUME
@@ -30,26 +31,60 @@ def play_bgm(name, fade_ms=1500, loops=-1):
 def stop_bgm(fade_ms=1000):
     global _now
     if _now is not None:
-        Mix_FadeOutMusic(fade_ms)
+        if fade_ms > 0:
+            Mix_FadeOutMusic(fade_ms)
+        else:
+            Mix_HaltMusic()
         _now = None
+    elif fade_ms == 0 and Mix_PlayingMusic():
+        Mix_HaltMusic()
 
 
 # ------------------------------------------------ 효과음 (resource/sfx/<name>.wav, PixelLab 으로 만든 소리)
 _wavs = {}
 
 
-def sfx(name, volume=None):
-    """효과음을 한 번 튼다. 소리 장치가 없으면 조용히 넘어간다"""
+def _wav(name, volume):
     if MUTE:
         return
-    w = _wavs.get(name)
+    if name not in _wavs:
+        try:
+            _wavs[name] = load_wav(f'resource/sfx/{name}.wav')
+        except OSError:
+            _wavs[name] = None
+    w = _wavs[name]
     if w is None:
-        w = load_wav(f'resource/sfx/{name}.wav')
-        if w is None:
-            return
-        _wavs[name] = w
+        return
     w.set_volume(SFX_VOLUME.get(name, SFX_VOLUME['default']) if volume is None else volume)
-    w.play()
+    return w
+
+
+def sfx(name, volume=None):
+    """효과음을 한 번 튼다. 소리 장치가 없으면 조용히 넘어간다"""
+    w = _wav(name, volume)
+    if w is not None:
+        w.play()
+
+
+def sfx_fade(name, fade_ms, volume=None):
+    """효과음을 fade_ms 동안 서서히 커지게 튼다 (결말의 바다 소리)"""
+    w = _wav(name, volume)
+    if w is not None:
+        Mix_FadeInChannel(-1, w.wav, 0, fade_ms)
+
+
+def sfx_loop(name):
+    """반복 중인 효과음을 끌 때 쓸 채널을 돌려준다."""
+    w = _wav(name, None)
+    if w is not None:
+        channel = Mix_FadeInChannel(-1, w.wav, -1, 140)
+        if channel >= 0:
+            return channel
+
+
+def stop_sfx_loop(channel):
+    if channel is not None:
+        Mix_HaltChannel(channel)
 
 
 def sfx_at(name, x, volume=None):

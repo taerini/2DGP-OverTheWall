@@ -22,8 +22,25 @@ class Wall:
         self.hp = MAX_HP
         self.hit_t = 9.0          # 마지막으로 맞은 뒤 지난 시간
         self.gate_open = 0.0      # 성문이 열린 정도 0~1
+        self.away = False         # 벽을 방어하지 않는 판에서는 피해를 받지 않는다
+
+    def threat_counts(self, giants, player_x):
+        """살아 있는 거인 중 벽으로 가거나 이미 벽을 때리는 수."""
+        approaching = attacking = 0
+        for g in giants:
+            if not g.alive() or g.kneel_t > 0:
+                continue
+            if g.state == 'wall':
+                attacking += 1
+            elif (g.state == 'walk' and WALL_X < g.x < player_x and g.dir < 0 and not g.chasing
+                  and not g.waiting and not g.planted and g.guard is None
+                  and g.rally_t <= 0 and g.entrance_x is None):
+                approaching += 1
+        return approaching, attacking
 
     def damage(self, amount):
+        if self.away:
+            return
         self.hp = max(0.0, self.hp - amount)
         self.hit_t = 0.0
 

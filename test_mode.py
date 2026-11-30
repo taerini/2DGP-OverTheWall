@@ -6,7 +6,8 @@
 - 주인공은 맞아도 체력이 줄지 않고, 회오리 베기(W)도 처음부터 쓸 수 있다
 - T: 거인 공격 방식 바꾸기 (TEST_ATTACK_GAP 초마다 / 실제 게임처럼 다가가면 공격)
 - G: 거인 바꾸기 (2m 거인 / 3m 금발 거인: 휘두른 손에 맞으면 붙잡힌다, 스페이스바 연타로 탈출)
-조작은 본 게임과 같다: 클릭 와이어, Q 베기, W 회오리, R 거인 다시, T 공격 방식, G 거인 바꾸기, ESC 나가기
+조작은 본 게임과 같다. A/D 이동, 좌클릭 와이어, 우클릭 또는 Q 베기, W 회오리.
+테스트 전용은 R 거인 다시, T 공격 방식, G 거인 바꾸기, ESC 나가기.
 """
 from pico2d import *
 
@@ -15,6 +16,7 @@ import game_framework
 import game_world
 import map_data
 import play_mode
+import ally
 import render
 import sound
 import title_mode
@@ -82,6 +84,15 @@ def init():
     spawn_giant()
 
 
+def toggle_mate(cls):
+    """동료를 무대에 넣거나 뺀다 (주인공처럼 달리고 와이어를 걸고 베는 AI 동료)"""
+    for a in game_world.objects(LAYER_ALLY):
+        if type(a) is cls:
+            game_world.remove_object(a)
+            return
+    game_world.add_object(cls(len(game_world.objects(LAYER_ALLY))), LAYER_ALLY)
+
+
 def finish():
     game_world.clear()
     map_data.build()                          # 본 게임 맵으로 되돌린다
@@ -117,6 +128,8 @@ def handle_events():
                 if giant is not None and giant in play_mode.giants():
                     game_world.remove_object(giant)
                 spawn_giant()
+            elif event.key in (SDLK_1, SDLK_2):        # 1 리바이, 2 미카사: 넣었다 뺐다
+                toggle_mate(ally.Levi if event.key == SDLK_1 else ally.Mikasa)
             elif event.key == SDLK_t:
                 global real
                 real = not real
@@ -129,12 +142,8 @@ def handle_events():
                 p.tornado()
             elif event.key == SDLK_e:
                 p.try_titan()
-        elif event.type == SDL_MOUSEMOTION:
-            p.mouse = (event.x, SCREEN_H - 1 - event.y)
-        elif event.type == SDL_MOUSEBUTTONDOWN and event.button == SDL_BUTTON_LEFT:
-            p.mouse = (event.x, SCREEN_H - 1 - event.y)
-            if not p.held:
-                p.fire_wire(*p.mouse)
+        elif event.type in (SDL_MOUSEMOTION, SDL_MOUSEBUTTONDOWN):
+            play_mode.handle_player_mouse(event)
 
 
 def update_giant(dt):
@@ -177,6 +186,7 @@ def update():
     play_mode.ripple.update(dt)
     play_mode.titan_mod.update_overlay(dt)
     p = play_mode.player
+    p.move_dir = play_mode.movement_direction()
     if not p.held and p.hit_t <= 0:
         p.hp = p.max_hp                       # 테스트: 맞아도 쓰러지지 않는다 (붙잡기 피해는 잠깐 보인다)
     play_mode.flash_t = max(0.0, play_mode.flash_t - dt)
@@ -197,7 +207,7 @@ def update():
 def draw():
     clear_canvas()
     play_mode.render_scene()
-    render.text('테스트 창   클릭 와이어 · Q 베기 · W 회오리 · R 거인 다시 · T 공격 방식 · G 거인 바꾸기 · ESC 나가기',
+    render.text('A/D 이동 · 좌클릭 와이어 · 우클릭/Q 베기 · W 회오리 · R 거인 다시 · T 공격 방식 · G 거인 바꾸기 · 1 리바이 · 2 미카사 · ESC 나가기',
                 SCREEN_W // 2, 70, 14, (255, 255, 255), 'center')
     render.text(f'거인: {TEST_KINDS[pick][2]}  (G 로 바꾸기)', SCREEN_W // 2, 26, 14, (255, 235, 170), 'center')
     if real:

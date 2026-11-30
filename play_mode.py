@@ -2,6 +2,7 @@ import math
 import random
 
 from pico2d import *
+from sdl2 import SDL_SCANCODE_TAB
 
 import camera
 import effect
@@ -11,11 +12,15 @@ import map_data
 import render
 import result_mode
 import ripple
+import demo
+import stage1
+stage = stage1        # boss_stage.prepare가 다음 판의 규칙을 고른다
 import titan as titan_mod
 import sound
 import title_mode
 import upgrade
 import upgrade_mode
+import wall_view
 from background import Background
 from config import *
 
@@ -92,13 +97,14 @@ def neck_juice(g, dmg, killed, face, big=True):
         camera.shake(0.16, 7)
 
 
-def body_juice(g, y, face, killed):
+def body_juice(g, y, face, killed, big=True):
     """몸통을 벴을 때의 타격감: 짧게 멈칫, 작은 흔들림, 베인 자리에서 튀는 불꽃, 묵직한 소리"""
     global hitstop, flash_t
     sound.sfx('slash_crit')
     effect.add(effect.Spray(g.x - face * g.size * 0.08, y, (0.0 if face > 0 else math.pi) + 0.3 * face, 12))
-    hitstop = max(hitstop, 0.16 if killed else HITSTOP_BODY)
-    camera.shake(0.1, 4)
+    if big:
+        hitstop = max(hitstop, 0.16 if killed else HITSTOP_BODY)
+        camera.shake(0.1, 4)
 
 
 DEATH_FADE = (0.5, 2.2)     # 쓰러진 뒤 (이만큼 지나서, 이 시간 동안) 화면이 점점 어두워진다
@@ -107,11 +113,14 @@ DEATH_END = 3.3             # 쓰러진 뒤 결과 화면으로 넘어가기까�
 
 def on_player_down():
     """주인공이 쓰러졌다: 생명은 하나뿐이라 그대로 패배. 뒤로 넘어가는 동안 화면이 점점 어두워진다"""
-    global end_t, hitstop
+    global end_t, hitstop, next_mode
     if end_t is None:
         end_t = DEATH_END
         hitstop = max(hitstop, 0.15)       # 마지막 한 방에 잠깐 멈칫
         camera.shake(0.6)
+        if hasattr(stage, 'retry'):
+            next_mode = stage.retry()
+            return
         result_mode.set_result(False, kills, upgrades_taken, play_time, 'dead', zone_of(player.x))
         if result_mode.ending:
             sound.stop_bgm(2500)           # 엔딩 곡이 나오기 전에, 어두워지는 동안 지금 곡을 천천히 줄인다
@@ -194,7 +203,8 @@ def josa_i(word):
 def spawn_boss(kind, x=None):
     g = spawn(kind, FORTRESS_X + 40 if x is None else x, lane=0, zone=progress())
     g.waiting = False
-    hud.show_message(f'{g.boss}{josa_i(g.boss)} 요새에서 나왔다!', 3.0)
+    where = '요새에서 나왔다' if x is None and not fortress.hidden else '나타났다'
+    hud.show_message(f'{g.boss}{josa_i(g.boss)} {where}!', 3.0)
 
 
 # 새로 나오는 거인 종류. 시간이 지날수록 다양해진다 (종류, 가중치, 나오기 시작하는 시간)
@@ -220,6 +230,11 @@ def spawn_x():
     """새 거인이 나올 자리: 화면 오른쪽 바깥 조금 앞. 요새보다 멀리는 가지 않는다."""
     x = camera.x + camera.view_w() + random.uniform(*SPAWN_HIDE)
     return min(x, FORTRESS_X + 40)
+
+
+def ambient_spawn_allowed(x):
+    allowed = getattr(stage, 'ambient_spawn_allowed', None)
+    return allowed is None or allowed(x)
 
 
 first_boss_down = False   # 첫 보스를 쓰러뜨렸나
@@ -260,15 +275,19 @@ def budget_pick(kind, level):
     return None
 
 
-def fort_spawn():
+def fort_spawn(limit=None):
     kinds = [(k, w) for k, w, t in FORT_KINDS if play_time >= t]
     kind = random.choices([k for k, _ in kinds], [w for _, w in kinds])[0]
     x = spawn_x()
+    if not ambient_spawn_allowed(x):
+        return
     # 크기는 요새가 아니라 주인공이 이야기를 얼마나 나아갔는지(들어가 본 가장 먼 구간)를 따른다
     z = progress()
     if kind == 'erratic' and farthest_x < ERRATIC_FROM * ZONE_W:
         kind = 'normal'                 # 기행종은 들판 중반부터
     n = 3 if kind == 'swarm' else 1
+    if limit is not None:
+        n = min(n, limit)
     lane = None                         # 여러 층에서 나온다 (무리는 같은 층에 함께)
     for i in range(n):
         if first_boss_down:
@@ -286,11 +305,14 @@ def update_spawns(dt):
     near_fort = player.x > FORTRESS_X - 1600
     # 거인은 주인공이 있는 구간의 다음 구간 시작점(화면 밖)에서 나와 걸어온다. 시간이 지날수록 자주
     spawn_t['fort'] -= dt
-    if spawn_t['fort'] <= 0:
-        m = spawn_mult() * ZONES[zone_of(player.x)].get('crowd', 1.0)   # 구간마다 거인 수가 다르다
+    if spawn_t['fort'] <= 0 and not getattr(stage, 'spawn_paused', False):
+        zone = ZONES[zone_of(player.x)]
+        m = spawn_mult() * zone.get('crowd', 1.0)   # 구간마다 거인 수가 다르다
         spawn_t['fort'] = max(2.4, 5.5 - play_time * 0.015) * (0.6 if near_fort else 1.0) / m
-        if alive < MAX_ALIVE * m:
-            fort_spawn()
+        cap = zone.get('ambient_cap')
+        room = cap - alive if cap is not None else None
+        if alive < MAX_ALIVE * m and (room is None or room > 0):
+            fort_spawn(room)
 
     global farthest_x
     farthest_x = max(farthest_x, player.x)
@@ -325,6 +347,8 @@ def update_spawns(dt):
 def init():
     global player, wall, fortress, background, hud, cannons
     global kills, upgrades_taken, next_upgrade, upgrade_gap, pending_upgrades, play_time, end_t, hitstop, flash_t
+    global win_mouse
+    win_mouse = None
     from player import Player
     ripple.clear()
     from wall import Wall
@@ -358,12 +382,30 @@ def init():
     player = Player()
     player.x = INTRO_START_X            # 성벽 속에서 기다리다 문이 열리면 달려 나온다
     player.hidden = False
-    player.auto_x = INTRO_START_X       # 문이 열릴 때까지 마우스를 따라가지 않고 성벽 속에 가만히 있는다
+    player.auto_x = INTRO_START_X       # 문이 열릴 때까지 성벽 속에서 기다린다
     game_world.add_object(wall, LAYER_BUILDING)
     game_world.add_object(fortress, LAYER_BUILDING)
     game_world.add_object(player, LAYER_PLAYER)
     camera.x = INTRO_CAM_FROM
+    camera.right_edge = MAP_W
+    camera.set_view(1.0, now=True)      # 앞 모드(거인 격투)의 넓은 배율을 이어받지 않는다
+    camera.shots.clear()
+    camera.y = camera.follow_y = 0.0
+    camera.cinema, camera.bar_h = False, camera.BAR_H   # 영화 띠는 판이 켠다 (결말)
+    map_data.restore_upper()
+    map_data.clear_stairs()
+    map_data.build()
+    if not getattr(stage, 'solo_boss', False):
+        getattr(stage, 'spawn_preset_giants', spawn_preset_giants)()
+    global next_mode
+    next_mode = None
+    stage.init()
+    if not player.riding:
+        from gas_pickup import place_supplies
+        place_supplies(player, getattr(stage, 'solo_boss', False))
 
+
+def spawn_preset_giants():
     # 처음부터 길 곳곳에 그 구간의 거인이 서 있다 (이후로는 화면 오른쪽 바깥에서 나온다).
     # 주인공이 가까이 올 때까지 제자리에서 기다리므로, 시작하면 첫 구간의 작은 거인부터 만난다
     # 첫 보스가 나오는 자리 앞쪽 거인은 첫 보스 전 몫(FIRST_BOSS_BUDGET)에서 꺼내 쓴다
@@ -373,23 +415,34 @@ def init():
         spawn('normal' if x < 3800 else ZONES[0]['kind'], x, k=k).waiting = True
     # 그 뒤로는 PRESET_GAP 마다 하나씩, 요새 앞까지. 뒤로 갈수록 조금 더 빽빽하다
     x = 5400.0
+    wake_i = 0
     while x < FORTRESS_X - 1500:
-        x += PRESET_GAP * random.uniform(0.75, 1.25) * (1 - 0.35 * x / MAP_W) / ZONES[zone_of(x)].get('crowd', 1.0)
+        zone = ZONES[zone_of(x)]
+        density = zone.get('preset_crowd', zone.get('crowd', 1.0))
+        x += PRESET_GAP * random.uniform(0.75, 1.25) * (1 - 0.35 * x / MAP_W) / density
         if x >= FORTRESS_X - 1500:
             break                           # 간격이 넓은 구간에서 요새 앞을 넘어가지 않게
-        kind = ZONES[zone_of(x)]['kind']
+        if not ambient_spawn_allowed(x):
+            continue
+        zone = ZONES[zone_of(x)]
+        kind = zone['kind']
         if x >= ERRATIC_FROM * ZONE_W and random.random() < ERRATIC_RATE:
             kind = 'erratic'                # 기행종: 들판 중반부터 가끔
         if x < boss_x:
             pick = budget_pick(kind, (x - 5400.0) / (boss_x - 5400.0))   # 길에 서 있는 거인: 멀리 있을수록 크다
             if pick is None:
                 continue
-            spawn(pick[0], x, k=pick[1]).waiting = True
+            g = spawn(pick[0], x, k=pick[1])
         else:
-            spawn(kind, x).waiting = True
-
-
+            g = spawn(kind, x)
+        g.waiting = True
+        wake_distances = zone.get('preset_wake')
+        if wake_distances:
+            g.wake_dist = wake_distances[wake_i % len(wake_distances)]
+            wake_i += 1
 def finish():
+    if player.riding:
+        stage.stop_ending_audio()
     game_world.clear()
 
 
@@ -414,18 +467,22 @@ def handle_events():
     for event in get_events():
         if event.type == SDL_QUIT:
             game_framework.quit()
+        elif event.type == SDL_MOUSEMOTION:
+            set_mouse(event)
         elif in_intro():
             if event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
                 game_framework.change_mode(title_mode)
             elif event.type == SDL_MOUSEBUTTONDOWN or (event.type == SDL_KEYDOWN and event.key in (SDLK_SPACE, SDLK_RETURN)):
+                if event.type == SDL_MOUSEBUTTONDOWN:
+                    set_mouse(event)
                 skip_intro()
         elif event.type == SDL_KEYDOWN:
             if event.key == SDLK_ESCAPE:
                 game_framework.change_mode(title_mode)
             elif CAMERA_TEST and camera_test_key(event.key):
                 pass
-            elif player.dead:
-                pass                                   # 쓰러진 뒤에는 조작하지 않는다
+            elif player.dead or player.riding or camera.shots:
+                pass                                   # 쓰러진 뒤, 결말(말 타고 저절로 간다)에는 조작하지 않는다
             elif player.held:
                 if event.key == SDLK_SPACE:            # 거인 손에 붙잡힘: 스페이스바 연타로 빠져나온다
                     player.press_escape()
@@ -434,15 +491,43 @@ def handle_events():
             elif event.key == SDLK_w:
                 player.tornado()
             elif event.key == SDLK_e:
-                player.try_titan()
-        elif event.type == SDL_MOUSEMOTION:
-            set_mouse(event)
-        elif event.type == SDL_MOUSEBUTTONDOWN and event.button == SDL_BUTTON_LEFT:
-            set_mouse(event)
-            if end_t is None and not player.dead and not player.held:
-                player.fire_wire(*player.mouse)
+                if hasattr(stage, 'toggle_spear'):
+                    stage.toggle_spear()
+                else:
+                    player.try_titan()
+        elif event.type == SDL_MOUSEBUTTONDOWN:
+            handle_player_mouse(event)
 
 
+def movement_direction():
+    """눌린 A/D 키를 읽는다. 둘 다 누르거나 창에 초점이 없으면 중립이다."""
+    if not SDL_GetKeyboardFocus():
+        return 0
+    keys = SDL_GetKeyboardState(None)
+    return int(keys[SDL_SCANCODE_D]) - int(keys[SDL_SCANCODE_A])
+
+
+def wall_view_held():
+    return bool(SDL_GetKeyboardFocus() and SDL_GetKeyboardState(None)[SDL_SCANCODE_TAB])
+
+
+def handle_player_mouse(event):
+    set_mouse(event)
+    if event.type != SDL_MOUSEBUTTONDOWN or player.dead or player.held or player.riding or camera.shots:
+        return
+    if event.button == SDL_BUTTON_LEFT and end_t is None:
+        if player.spear_equipped:
+            stage.fire_spear(*stage.aim_point(player))
+        else:
+            player.fire_wire(*player.mouse)
+    elif event.button == SDL_BUTTON_RIGHT:
+        if player.spear_equipped and end_t is None:
+            player.fire_wire(*player.mouse)
+        else:
+            player.slash()
+
+
+next_mode = None   # 판이 끝나면 넘어갈 모드
 win_mouse = None   # 마우스의 창 픽셀 자리 (왼쪽 아래 0). 카메라 배율이 바뀌어도 매 프레임 논리 화면 좌표로 다시 바꾼다
 
 
@@ -480,7 +565,7 @@ def update_intro(dt):
         k = k * k * (3 - 2 * k)
         camera.x = INTRO_CAM_FROM + (camera.MIN_X - INTRO_CAM_FROM) * k
     else:
-        camera.update(player.x, dt)                     # 다 옮겨 간 뒤로는 달려 나가는 주인공을 따라간다
+        update_play_camera(dt)                          # 성문을 나서는 일행을 보여 준 뒤 주인공을 따라간다
     g0, g1 = INTRO_GATE
     was = wall.gate_open
     wall.gate_open = max(0.0, min(1.0, (intro_t - g0) / (g1 - g0)))
@@ -495,8 +580,14 @@ def update_intro(dt):
         wall.gate_open = 1.0
         player.hidden, player.auto_x = False, None
         player.x = max(player.x, INTRO_SKIP_X)
-        # 달리던 속도는 그대로 두고, 마우스를 조금 앞에 둔 것으로 쳐서 스르르 멈추게 한다 (마우스를 움직이면 그쪽으로)
-        player.mouse = camera.to_screen(player.x + 60, LANE_Y[2])
+        if win_mouse is None:                         # 아직 커서 위치를 받지 못했으면 앞쪽을 조준한다
+            player.mouse = camera.to_screen(player.x + 60, LANE_Y[2])
+
+
+def update_play_camera(dt):
+    focus = stage.camera_focus(player) if hasattr(stage, 'camera_focus') else player.x
+    max_zoom = WALL_VIEW_ZOOM if cannons and focus <= WALL_X + WALL_CANNON_VIEW_REACH else None
+    camera.update(focus, dt, max_zoom=max_zoom)
 
 
 def update():
@@ -506,6 +597,8 @@ def update():
     titan_mod.update_overlay(dt)
     if in_intro():
         update_intro(dt)
+        if hasattr(stage, 'intro_update'):
+            stage.intro_update(dt)               # 결말: 성문 장면부터 자막
         return
     if player.auto_x is not None:                       # 건너뛴 직후 한 번 정리
         update_intro(0.0)
@@ -513,40 +606,42 @@ def update():
     if hitstop > 0:
         # 멈칫하는 동안 세상은 멈추고 화면만 흔들린다
         hitstop -= dt
-        camera.update(player.x, dt)
+        update_play_camera(dt)
         return
+    if demo.ON:
+        demo.play(__import__('play_mode'))     # 자동 시연: 컴퓨터가 대신 달린다
+    else:
+        player.move_dir = movement_direction()
     if end_t is None:
         play_time += dt
         update_spawns(dt)
     game_world.update(dt)
+    stage.update(dt)
     background.update(dt)
     hud.update(dt)
-    camera.update(player.x, dt)
-    if win_mouse:                                       # 배율이 바뀌면 같은 창 자리도 다른 세상 자리를 가리킨다
-        player.mouse = camera.from_window(*win_mouse)
-
+    camera.follow_y = max(0.0, player.y - camera.view_h() * 0.45) if map_data.tall() else 0.0
+    if camera.cinema:
+        camera.follow_y = -camera.bar_h                   # 영화 띠: 땅을 아래 띠 위로 올린다
+    update_play_camera(dt)
     if end_t is None:
-        if fortress.hp <= 0:
+        if fortress.hp <= 0 and not getattr(fortress, 'hidden', False):
             end_t = 2.5
             result_mode.set_result(True, kills, upgrades_taken, play_time)
         elif wall.hp <= 0:
             end_t = 2.0
             camera.shake(1.0)
             result_mode.set_result(False, kills, upgrades_taken, play_time)
-        elif pending_upgrades > 0:
+        elif pending_upgrades > 0 and not camera.shots and not demo.ON and not getattr(stage, 'female_defeated', False):
             pending_upgrades -= 1
             upgrades_taken += 1
             game_framework.push_mode(upgrade_mode)
     else:
         end_t -= dt
         if end_t <= 0:
-            game_framework.change_mode(result_mode)
+            game_framework.change_mode(next_mode or result_mode)
 
 
-def render_scene():
-    wave = ripple.active()             # 충격파가 퍼지는 중: 월드 그림을 받아 두었다가 일렁이게 그린다 (HUD 는 그대로)
-    if wave:
-        ripple.begin()
+def draw_world():
     background.draw_back()
     # 거인 몸은 길 뒤에, 약점 표시는 길 앞에 그린다
     for g in giants():
@@ -555,9 +650,25 @@ def render_scene():
         player.titan.draw()
     background.draw_terrain()
     game_world.render()
-    if in_intro():
+    if not in_intro():
+        stage.draw_world()            # 신호탄 등 구간별 연출
+    if in_intro() or (player.riding and camera.x < WALL_X):
         wall.draw()                     # 시작 장면: 성벽·성문을 주인공 위에 덮어, 벽 앞면 밖으로 나온 만큼만 보이게
     background.draw_front()
+
+
+def render_scene():
+    # 화면을 그릴 카메라 위치와 배율로 클릭과 같은 와이어 판정을 한다.
+    if win_mouse is not None:
+        player.mouse = camera.from_window(*win_mouse)
+    if in_intro() or end_t is not None:
+        player.preview = None
+    else:
+        player.update_wire_preview()
+    wave = ripple.active()             # 충격파가 퍼지는 중: 월드 그림을 받아 두었다가 일렁이게 그린다 (HUD 는 그대로)
+    if wave:
+        ripple.begin()
+    draw_world()
     if wave:
         ripple.end()
     camera.screen_scale()              # 여기부터는 화면 정보: 배율을 되돌린다
@@ -566,7 +677,15 @@ def render_scene():
     if flash_t > 0:
         render.rect(0, 0, SCREEN_W, SCREEN_H, (255, 245, 235), 75 * flash_t / 0.12)
     if not in_intro():
-        hud.draw()
+        if not player.riding:         # 결말(말 타고 저절로 간다)에는 생명·가스·키 칸을 숨긴다
+            counts = None if wall.away else wall.threat_counts(giants(), player.x)
+            hud.draw(counts)
+            if counts is not None and wall_view_held():
+                wall_view.draw(draw_world, counts[1])
+        if hasattr(stage, 'draw_hud'):
+            stage.draw_hud()
+    elif hasattr(stage, 'intro_update'):
+        stage.draw_hud()              # 결말: 성문 장면부터 자막
     elif intro_t > 1.0:
         a = min(1.0, (intro_t - 1.0) / 0.5)
         render.text('클릭하면 건너뛰기', SCREEN_W - 24, 28, 14, (220, 220, 220), 'right', alpha=0.7 * a, shadow=False)
