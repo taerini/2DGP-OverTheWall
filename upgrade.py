@@ -138,8 +138,9 @@ UPGRADES = [
     ('회오리 베기 (W)', '발목 앞이나 무릎 꿇은 거인의 목 높이에서 회오리로 목덜미를 벤다', tornado, 1,
      lambda: not play_mode.player.has_tornado),
     ('붕대', '체력 모두 회복, 최대 체력 +10', bandage, 2, None),
-    ('거인화 (E)', '손을 깨물어 20초 동안 거인이 된다. Q 주먹 · W 발차기. 다시 쓰려면 30초', titan, 1,
-     lambda: not play_mode.player.titan_locked),
+    # 거인화 (E) 카드는 보류: 기능(titan)은 남겨 두고 카드로는 나오지 않는다
+    # ('거인화 (E)', '손을 깨물어 20초 동안 거인이 된다. Q 주먹 · W 발차기. 다시 쓰려면 30초', titan, 1,
+    #  lambda: not play_mode.player.titan_locked),
     SPEAR_CARD,
 ]
 

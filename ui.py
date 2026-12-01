@@ -193,17 +193,17 @@ class Hud:
     def draw_skills(self):
         p = play_mode.player
         armor_fight = hasattr(play_mode.stage, 'toggle_spear')
-        e_name = ('뇌창 넣기' if p.spear_equipped else '뇌창 장착') if armor_fight else '거인화'
-        names = (('Q', '베기·우클릭', 0.35),
-                 ('W', '회오리', max(0.01, p.tornado_cd)), ('E', e_name, 30.0))
+        e_name = '뇌창 넣기' if p.spear_equipped else '뇌창 장착'
+        names = (('Q', '베기·우클릭', 0.35), ('W', '회오리', max(0.01, p.tornado_cd)))
+        if armor_fight:                     # E 는 뇌창을 쓰는 판에서만 (거인화는 보류: 키를 보여 주지 않는다)
+            names += (('E', e_name, 30.0),)
         # 왼쪽 아래 구석의 작은 픽셀 키캡 + 아래 이름.
         # 쓸 수 있음: 밝은 키캡과 이름 / 재사용 대기: 어두운 키캡이 아래부터 덮이고 남은 초 / 아직 못 얻음: 자물쇠만 (글자·이름 없음)
         for i, (k, name, full) in enumerate(names):
             x = 16 + i * 52
             y = 24
-            unlocked_e = p.has_spear if armor_fight else p.has_titan
             locked = ((k in ('Q', 'W') and p.spear_equipped) or (k == 'W' and not p.has_tornado)
-                      or (k == 'E' and not unlocked_e))
+                      or (k == 'E' and not p.has_spear))
             if locked:
                 render.pixel_key(x, y, k, False, u=2, alpha=0.9, locked=True)
                 continue
