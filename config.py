@@ -194,7 +194,7 @@ DEATH_ENDINGS = {
             bgm='ending_sad'),     # 거목의 숲(2구간): 슬픈 피아노
 }
 SFX_VOLUME = {'default': 100, 'slash': 80, 'wire': 35, 'giant_attack': 90, 'gate_open': 110, 'skid': 40, 'dash': 70, 'land': 95}
-SFX_VOLUME.update(ending_hooves_group=64, ending_grass=25, ending_bird=70, ending_sand=48)
+SFX_VOLUME.update(ending_hooves_group=64, ending_grass=20, ending_bird=70, ending_sand=34)
 SFX_VOLUME.update(thunder_spear_launch=76, thunder_spear_blast=104, armor_attack_windup=68, female_titan_roar=99,
                   thunder_spear_equip=80, blade_draw=72)
 

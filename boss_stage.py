@@ -54,6 +54,7 @@ WIN_DELAY = 3.0           # 초대형을 쓰러뜨린 뒤 이야기 장면까지
 # 결말 (3판): 말을 타고 저절로 달리며 아래쪽 자막이 흐른다. 초원 → 벽 발견 → 바다 (정적, 바다 소리, 끝)
 SAND_AT = 4000.0                 # 결말: 성문에서 나와 초원을 달리다 이 자리부터 모래밭 (구간 경계를 앞당긴다)
 ENDING_SPEED = 320.0             # 결말: 말을 타고 이 속도로 달린다
+MEADOW_BIRD_TIMES = (2.4, 7.2)    # 풀밭에 들어선 뒤 새소리가 들리는 시각 (초)
 WALL_START = SAND_AT + 2600.0   # 결말: 모래밭을 걷다 이 자리에서 벽이 나타난다
 WALL_END = SAND_AT + 7000.0     # 벽 끝. 지나면 바다가 보인다 (벽을 보며 대사 세 줄이 다 나올 만큼 길게)
 ENDING_LINES = [             # 성문이 열릴 때부터 초원을 달리는 동안 (말하는 사람, 대사)
@@ -141,7 +142,7 @@ waves_on = False
 end_said = False
 ending_loops = {}
 meadow_t = 0.0
-bird_called = False
+bird_i = 0
 transform_t = None
 transform_x = 0.0
 transform_bolt = None
@@ -253,10 +254,10 @@ def init(origin=0.0):
     play_mode.fortress.hidden = True            # 적 요새는 없다
     if not beast_origin:
         play_mode.wall.away = True              # 별도 판에서는 벽을 지키지 않는다
-    global sub, sub_i, wall_i, quiet_t, waves_on, end_said, meadow_t, bird_called
+    global sub, sub_i, wall_i, quiet_t, waves_on, end_said, meadow_t, bird_i
     sub, sub_i, wall_i = None, 0, 0
     quiet_t, waves_on, end_said = None, False, False
-    meadow_t, bird_called = 0.0, False
+    meadow_t, bird_i = 0.0, 0
     play_mode.player.titan_locked = mode == 'ending'
     global pause_ambient_on_shot, spawn_paused
     pause_ambient_on_shot = spawn_paused = mode == 'beast'
@@ -688,7 +689,7 @@ def intro_update(dt, tick=True):
 
 
 def update_ending_audio(dt, p):
-    global meadow_t, bird_called
+    global meadow_t, bird_i
     wanted = set()
     if quiet_t is None:
         if abs(p.vx) >= RIDE_STAND_BELOW:
@@ -699,9 +700,9 @@ def update_ending_audio(dt, p):
             elif p.x >= WALL_X + 120:
                 wanted.add('ending_grass')
                 meadow_t += dt
-                if not bird_called and meadow_t >= 2.4:
+                if bird_i < len(MEADOW_BIRD_TIMES) and meadow_t >= MEADOW_BIRD_TIMES[bird_i]:
                     sound.sfx('ending_bird')
-                    bird_called = True
+                    bird_i += 1
     for name in tuple(ending_loops):
         if name not in wanted:
             sound.stop_sfx_loop(ending_loops.pop(name))
