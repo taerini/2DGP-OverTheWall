@@ -134,6 +134,9 @@ FOREST_FEMALE_ENTRY_PAD = 48.0     # 화면 오른쪽 밖의 여유 거리
 FOREST_FEMALE_CLEAR = (650.0, 2300.0)  # 여성형 등장 지점 앞뒤의 일반 거인 배치 제외 거리
 FOREST_EXTEND_MARGIN = 2200.0  # 화면에 땅 끝이 닿기 전에 숲을 이어 깐다
 FOREST_EXTEND_CHUNK = 6000.0
+GIANT_ZONE_CROSS_MARGIN = 300.0  # 구간 경계 양쪽에서 기행종의 무작위 방향 전환을 늦추는 거리
+GIANT_CHASE_EXIT_MARGIN = 100.0  # 쫓는 중에는 이만큼 더 멀어져야 주인공을 놓친다
+GIANT_CHASE_RETRY = 0.65         # 주인공을 놓친 직후 추격이 켜졌다 꺼지는 것을 막는 시간
 FOREST_EXIT_CLEARANCE = 650.0  # 전투가 길어졌을 때 격파 지점 앞에 남겨 두는 숲
 FOREST_ROAR_REINFORCEMENTS = (
     ('normal', 0), ('normal', 3), ('erratic', 1),

@@ -277,6 +277,7 @@ class Giant:
         self.wake_dist = WAKE_DIST
         self.running = False
         self.chasing = False                     # 주인공을 쫓아가는 중
+        self.chase_retry = 0.0                   # 주인공을 다시 쫓기까지 남은 시간
         self.run_t = 0.0                         # 남은 질주 시간
         self.run_cd = random.uniform(1.5, 5.0)   # 다음 질주까지
         self.step = random.uniform(0, 100)       # 걸어온 거리 (걷기·달리기 모션용)
@@ -830,16 +831,19 @@ class Giant:
         else:
             self.walk(dt)
 
-    def update_chase(self):
+    def update_chase(self, dt):
         """반경 안의 주인공을 향해 돌아선다. 손이 닿을 만큼 붙으면 멈춰 선다. 쫓는 중이면 True."""
         was = self.chasing
         self.chasing = False
-        if not self.boss:
+        self.chase_retry = max(0.0, self.chase_retry - dt)
+        if not self.boss and self.chase_retry == 0:
             cx, cy = play_mode.player.center()
             dx = cx - self.x
             r = LUNGE_CHASE_R if self.lunger() else CHASE_R
             if self.guard is not None:
                 r = max(r, GUARD_AGGRO)          # 호위: 더 멀리서 알아차리고 달려든다
+            if was:
+                r += GIANT_CHASE_EXIT_MARGIN
             self.chasing = math.hypot(dx, cy - (self.y + self.size * 0.35)) < r + self.size * 0.3
             if self.lunger() and not (self.y <= cy < self.lunge_top()) and not self.can_reach():
                 self.chasing = False             # 빠른 마른 거인은 돌진이 닿는 층(크기만큼)에 있는 주인공만 쫓아 덮친다 (더 위층이면 밑에 와서 팔만 뻗는다)
@@ -850,6 +854,9 @@ class Giant:
                 self.dir = 1 if dx > 0 else -1
         elif was:
             self.dir = -1                        # 놓치면 다시 벽으로
+            self.chase_retry = GIANT_CHASE_RETRY
+        elif not self.boss and self.guard is None and self.kind != 'erratic':
+            self.dir = -1
         return self.chasing
 
     def can_reach(self):
@@ -1054,6 +1061,7 @@ class Giant:
 
     def rally_to(self, x, *, until_arrival=False, pace=RUN_MULT * RALLY_SPEED, only_left=False):
         self.waiting = False
+        self.chasing = False
         self.rally_t = math.inf if until_arrival else ROAR_CALL_RUN
         self.rally_x = x
         self.rally_pace, self.rally_left = pace, only_left
@@ -1062,8 +1070,9 @@ class Giant:
         """목표 지점으로 빠르게 달려가고, 도착하면 평소대로 돌아간다."""
         self.rally_t -= dt
         dx = self.rally_x - self.x
-        if abs(dx) < 30 or (self.rally_left and dx >= 0):
-            self.rally_t = 0.0                   # 도착: 이제 평소처럼 움직이고 공격한다
+        if self.rally_t <= 0 or abs(dx) < 30 or (self.rally_left and dx >= 0):
+            self.rally_t = 0.0
+            self.dir, self.running = -1, False   # 집결을 마치면 성벽 쪽으로 돌아선다
             return
         self.dir = 1 if dx > 0 else -1
         self.running = True
@@ -1150,13 +1159,13 @@ class Giant:
             self.grab_cd = LUNGE_CD
 
     def walk(self, dt):
-        if self.rally_t > 0:                     # 여성형 거인의 포효를 들었다: 주인공은 무시하고 그 곁으로 질주한다
+        if self.rally_t > 0:                     # 포효나 등장 연출에서 정한 지점으로 질주한다
             self.rally_walk(dt)
             return
         speed = self.speed
         reach = False
         self.idle = False
-        if self.update_chase():
+        if self.update_chase(dt):
             # 주인공이 휘두르기가 닿지 않는 높은 층에 있으면 밑에 붙어 서서 등을 보이고 두 팔을 위로 뻗는다
             # (2m 거인은 1·2층까지 공격하고 3층부터 뻗는다. 그 그림이 있는 거인만)
             cx = play_mode.player.center()[0]
@@ -1175,8 +1184,11 @@ class Giant:
             else:
                 self.dir = 1 if dx > 0 else -1
         elif self.kind == 'erratic':
-            self.turn_t -= dt
-            if self.turn_t <= 0:
+            margin = GIANT_ZONE_CROSS_MARGIN
+            near_boundary = zone_of(self.x - margin) != zone_of(self.x + margin)
+            if not near_boundary:
+                self.turn_t -= dt
+            if not near_boundary and self.turn_t <= 0:
                 if self.dir < 0 and random.random() < 0.5:
                     self.dir, self.turn_t = 1, random.uniform(0.8, 1.6)
                 else:
@@ -1229,11 +1241,16 @@ class Giant:
                 # 발판 끝에서 이미 손이 닿으면 아래로 떨어지기 전에 공격한다
                 next_x, speed = self.x, 0.0
                 self.running, self.idle = False, True
-        self.x = next_x
-        self.footstep(speed * dt)
         right = map_data.world_right() - (MAP_W - FORTRESS_X)
-        if self.x > right:
-            self.x, self.dir = right, -1
+        if next_x > right:
+            next_x = right
+            if self.chasing:
+                self.running, self.idle = False, True
+            else:
+                self.dir = -1
+        step = abs(next_x - self.x)
+        self.x = next_x
+        self.footstep(step)
         stop = WALL_X + self.size * 0.14 + 6
         if self.lane == 0 and self.x <= stop:
             self.x = stop
