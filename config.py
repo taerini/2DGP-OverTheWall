@@ -206,6 +206,15 @@ SFX_VOLUME = {'default': 100, 'slash': 80, 'wire': 35, 'giant_attack': 90, 'gate
 SFX_VOLUME.update(ending_hooves_group=64, ending_grass=20, ending_bird=70, ending_sand=34)
 SFX_VOLUME.update(thunder_spear_launch=76, thunder_spear_blast=104, armor_attack_windup=68, female_titan_roar=99,
                   thunder_spear_equip=80, blade_draw=72, colossal_steam=82, colossal_step=100)
+GIANT_STRIKE_SFX = {
+    'normal': 'titan_normal_strike', 'eyes': 'titan_eyes_strike', 'erratic': 'titan_erratic_lunge',
+    'climber': 'titan_climber_strike', 'swarm': 'titan_swarm_strike', 'armed': 'titan_armed_strike',
+    'grin': 'titan_grin_grab', 'smart': 'female_titan_kick', 'thrower': 'beast_arm_smash',
+}
+SFX_VOLUME.update(titan_normal_strike=72, titan_eyes_strike=67, titan_erratic_lunge=82,
+                  titan_climber_strike=67, titan_swarm_strike=61, titan_armed_strike=74, titan_grin_grab=85,
+                  female_titan_kick=84, female_titan_slam=88, female_titan_spin=63,
+                  beast_rock_throw=82, beast_arm_smash=96, armored_titan_impact=92, colossal_wall_break=104)
 
 # 첫 보스(1구간 보스)를 쓰러뜨리기 전까지 나오는 일반 거인 수: {크기: 마리}. 다 나오면 보스를 잡을 때까지 더 안 나온다
 # (처음부터 길에 서 있는 거인 중 보스가 나오는 자리 앞쪽 것도 여기에 든다)

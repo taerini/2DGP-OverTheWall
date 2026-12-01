@@ -426,7 +426,7 @@ def female_ai(dt):
         female.phase = p
         female.set('roar', 1.4)
         camera.shake(1.0, 12)
-        sound.sfx('giant_attack')
+        sound.sfx('female_titan_roar')
         show_banner('굳혀 막는다' if p == 2 else '분노한 여성형',
                     '굳힌 몸은 S 잡기로만 깰 수 있다' if p == 2 else '빨라진다! 발차기를 조심하라')
         return
@@ -529,7 +529,10 @@ def check_hit(a, b):
     effect.add(effect.PixelNumber(hx, hy + 60, str(int(dmg * mult * 10)), (255, 236, 205), 26))
     camera.shake(0.16 if a.state in ('punch', 'jab') else 0.28, 6 if a.state in ('punch', 'jab') else 10)
     hitstop = 0.05 if a.state in ('punch', 'jab') else 0.09
-    sound.sfx('giant_attack')
+    if a is female and boss == 'female':
+        sound.sfx('female_titan_kick' if a.state == 'kick' else 'female_titan_slam')
+    else:
+        sound.sfx('giant_attack')
     if player:
         mikasa = min(100.0, mikasa + MIKASA_HIT)
     if push >= HOUSE_PUSH:
@@ -792,7 +795,7 @@ def check_armor_special(a, b):
     effect.burst(b.x, y, 12, (240, 201, 174), 55, 220)
     camera.shake(0.22, 9)
     hitstop = 0.08
-    sound.sfx('giant_attack')
+    sound.sfx('armored_titan_impact')
 
 
 def armor_hit(a, b):

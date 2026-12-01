@@ -456,6 +456,7 @@ def update_barrage(dt, p):
     barrage_t = BEAST_THROW_GAP
     count = BEAST_ROCKS_PER_THROW if 'barrage' in shown else BEAST_FIRST_ROCKS
     shown.add('barrage')
+    sound.sfx('beast_rock_throw', volume=45)
     sx = camera.x + camera.view_w() + 150
     target = rock_target(p)
     for i in range(count):

@@ -598,7 +598,7 @@ class ArmorGiant(Giant):
         else:
             effect.burst(self.x, self.y + 33, 12, (215, 165, 128), 53, 225)
         camera.shake(0.30, 8 if name in ('sweep', 'counter') else 13)
-        sound.sfx_at('giant_attack', self.x)
+        sound.sfx_at('armored_titan_impact', self.x)
 
     def check_player(self, p, zones):
         if self.connected:

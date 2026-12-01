@@ -926,6 +926,7 @@ class Giant:
         self.dir = 1 if p.x > self.x else -1
         self.state, self.state_t, self.spin = 'swing', SWING_TIME, 0.0      # 평소 전용 공격은 와이어 돌리기
         self.fem_last_attack = 'swing'
+        sound.sfx_at('female_titan_spin', self.x)
         return True
 
     def slam_fists(self):
@@ -946,7 +947,7 @@ class Giant:
         fists = self.slam_fists()
         if elapsed - dt < FEM_SLAM_FRAMES[first] <= elapsed:
             x, y = fists[0]
-            sound.sfx_at('giant_attack', x)
+            sound.sfx_at('female_titan_slam', x)
             camera.shake(0.18, 7.0)
             effect.burst(x, y, 8, (235, 216, 194), 26, 120)
         player = play_mode.player
@@ -1133,7 +1134,7 @@ class Giant:
         if self.state == 'lunge_warn':
             if self.state_t <= 0:
                 self.state, self.state_t = 'lunge', LUNGE_TIME
-                sound.sfx_at('giant_attack', self.x)
+                self.play_strike_sound()
                 effect.steam(self.x, self.y + 4, 2 + self.k, self.size * 0.1, (170, 160, 150), 14 + 5 * self.k)
             return
         if self.state == 'lunge':
@@ -1369,7 +1370,10 @@ class Giant:
             self.grab_floor = play_mode.player.floor()                       # 노린 층 (그 층 한 칸만 잡는다)
             rel = (LANE_Y[self.grab_floor] - self.y) / self.size             # 주인공 층이 키의 어디쯤인가
             self.grab_row = GRAB_ROWS[0 if rel < 0.2 else (1 if rel < 0.6 else 2)]   # 발치 / 허리 / 얼굴 높이
-        sound.sfx_at('giant_attack', self.x)
+
+    def play_strike_sound(self):
+        kind = 'eyes' if self.kind == 'normal' and self.sh is SHEETS['eyes'] else self.kind
+        sound.sfx_at(GIANT_STRIKE_SFX.get(kind, 'giant_attack'), self.x)
 
     def swat_r(self):
         """목 뒤 후려치기가 닿는 반지름 (목덜미 중심)"""
@@ -1396,6 +1400,7 @@ class Giant:
         """손을 올리고(swat_warn) → 휘두르기 시작할 때 한 번 판정 → 끝까지 휘두른 뒤 걷기로"""
         if not self.grabbed and self.state_t <= SWAT_SWING:
             self.grabbed = True
+            self.play_strike_sound()
             if self.player_near_nape():
                 play_mode.player.hurt(self.x, self.power())
         if self.state_t <= 0:
@@ -1423,6 +1428,7 @@ class Giant:
     def update_grab(self):
         if not self.grabbed and self.state_t < GRAB_HIT_AT:
             self.grabbed = True
+            self.play_strike_sound()
             if self.kind == 'smart':
                 self.kick_fx()
             elif self.kind == 'thrower':
@@ -1454,6 +1460,7 @@ class Giant:
 
     def throw_rock(self):
         hx, hy = self.x - self.size * 0.1, self.y + self.size * 1.05
+        sound.sfx_at('beast_rock_throw', self.x)
         cinematic = self.throw_target is not None
         target = None if cinematic else rock_target(play_mode.player)
         tx = self.throw_target[0] if cinematic else target.x
@@ -1546,7 +1553,7 @@ class Giant:
         wall.hp = 0
         wall.hit_t = 0.0
         camera.shake(1.4, 28)
-        sound.sfx('giant_attack')
+        sound.sfx('colossal_wall_break')
         for _ in range(24):
             effect.steam(WALL_X + random.uniform(-80, 60), random.uniform(0, WALL_HEIGHT), 2, 90, (150, 140, 130), 120)
         play_mode.hud.show_message('초대형 거인이 우리 벽을 부쉈다', 3.0)
