@@ -11,6 +11,7 @@ play_mode 가 init / update / draw_world 를 부른다.
 import camera
 import map_data
 import play_mode
+import render
 import sound
 from config import *
 
@@ -248,3 +249,17 @@ def spawn_female(p):
 # ------------------------------------------------ 그리기
 def draw_world():
     pass
+
+
+def draw_hud():
+    """화면 밖 여성형 거인의 방향을 화면 가장자리에 표시한다."""
+    if female is None or not female.alive() or camera.in_shot() or play_mode.end_t is not None:
+        return
+
+    x, _ = camera.to_window(female.x, female.y)
+    half_width = female.size * camera.zoom / 2
+    inset, size, color = FOREST_FEMALE_MARKER
+    if x + half_width <= 0:
+        render.text('◀', inset, SCREEN_H / 2, size, color, 'center')
+    elif x - half_width >= SCREEN_W:
+        render.text('▶', SCREEN_W - inset, SCREEN_H / 2, size, color, 'center')

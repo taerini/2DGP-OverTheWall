@@ -129,6 +129,7 @@ MATE_BOSS_DAMAGE_LIMIT = 0.20 # 보스 한 마리에게 동료 전원이 줄 수
 FOREST_FEMALE_AT = 0.80       # 실제 숲 길이 중 여성형이 등장하는 지점의 비율
 FOREST_FEMALE_LEAD = 490.0    # 여성형이 달려와 멈추는 곳과 주인공 사이 거리
 FOREST_FEMALE_ENTRY_SPEED = 700.0  # 등장 장면에서 오른쪽에서 달려오는 속도
+FOREST_FEMALE_MARKER = (26, 32, (255, 68, 64))  # 방향 표시의 화면 가장자리 여백, 글자 크기, 색
 FOREST_FEMALE_ENTRY_PAD = 48.0     # 화면 오른쪽 밖의 여유 거리
 FOREST_FEMALE_CLEAR = (650.0, 2300.0)  # 여성형 등장 지점 앞뒤의 일반 거인 배치 제외 거리
 FOREST_EXTEND_MARGIN = 2200.0  # 화면에 땅 끝이 닿기 전에 숲을 이어 깐다
