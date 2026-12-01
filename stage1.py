@@ -4,6 +4,7 @@
 - 거인화는 막혀 있다: E 를 누르면 "참아라. 우리를 믿어라."
 - 처음 몇 가지 조작은 화면 아래 안내로 알려 준다.
 - 신호탄: 첫 들판의 먼 배경에서 연기가 오른다. 초록 = 0~1마리, 빨강 = 3마리 이상, 검정 = 기행종.
+  금발 거인이 나오기 조금 전에도 검은 신호탄을 한 번 쏜다.
 - 숲 안에서 여성형을 쓰러뜨린 뒤 오른쪽으로 달려 시간시나 구까지 이어진다.
 - 여성형이 포효하면 에렌 뒤쪽에서 소수의 거인이 차례로 달려온다.
 play_mode 가 init / update / draw_world 를 부른다.
@@ -31,6 +32,7 @@ roar_next = None
 roar_timer = 0.0
 forecast_t = 0.0
 last_forecast = None
+grin_flared = False
 hint_i = 0
 hint_flags = set()
 started = False
@@ -47,9 +49,10 @@ def prepare_after_female():
 
 def init():
     global female, mikasa_unlocked, spawn_paused, roar_next, roar_timer, hint_i, started
-    global forecast_t, last_forecast
+    global forecast_t, last_forecast, grin_flared
     global female_defeated, after_female_requested
     female = None
+    grin_flared = False
     female_defeated = False
     mikasa_unlocked = False
     spawn_paused = False
@@ -203,12 +206,17 @@ def flare_color(kinds):
 
 def update_flares(dt, player_x):
     """첫 들판에서 화면 오른쪽의 거인 배치를 알린다."""
-    global forecast_t, last_forecast
+    global forecast_t, last_forecast, grin_flared
     if not WALL_X < player_x < ZONE_W:
         play_mode.background.flares.clear()
         forecast_t, last_forecast = 0.0, None
         return
     if female is not None or female_defeated:
+        return
+    if grin_flare_due(player_x):                # 금발 거인이 나오기 전에 검은 신호탄으로 알린다
+        if play_mode.background.launch_flare('black'):
+            grin_flared = True
+            forecast_t, last_forecast = GRIN_FLARE_QUIET, ('black', camera.x)
         return
     forecast_t -= dt
     if forecast_t > 0:
@@ -223,6 +231,13 @@ def update_flares(dt, player_x):
     if color and (new_view or color != last_forecast[0]):
         if play_mode.background.launch_flare(color):
             last_forecast = (color, camera.x)
+
+
+def grin_flare_due(player_x):
+    mid_at = ZONES[0].get('mid_at')
+    if grin_flared or ZONES[0].get('mid') != 'grin' or 'grin' in play_mode.bosses_spawned:
+        return False
+    return player_x >= mid_at * ZONE_W - GRIN_FLARE_LEAD
 
 
 def spawn_female(p):
