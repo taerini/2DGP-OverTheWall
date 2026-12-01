@@ -402,7 +402,7 @@ def init():
     stage.init()
     if not player.riding:
         from gas_pickup import place_supplies
-        place_supplies(player, getattr(stage, 'solo_boss', False))
+        place_supplies(player, getattr(stage, 'solo_boss', False), bounds=getattr(stage, 'supply_bounds', None))
 
 
 def spawn_preset_giants():

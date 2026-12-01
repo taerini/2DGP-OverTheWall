@@ -330,15 +330,12 @@ ARMOR_SPEAR_DAMAGE = 8.0
 # 갑옷 거인 와이어전
 ARMOR_ARENA = (900.0, 3080.0)
 ARMOR_PLAYER_X, ARMOR_BOSS_X = 1240.0, 2220.0
-ARMOR_PLATFORMS = (
-    ((960, 1560), (1700, 2310), (2440, 3020)),
-    ((1050, 1690), (1840, 2440), (2560, 3020)),
-    ((965, 1530), (1660, 2270), (2410, 3000)),
-    ((1110, 1740), (1860, 2450), (2580, 3020)),
-    ((980, 1540), (1670, 2290), (2420, 3010)),
-)
+ARMOR_CITY_AFTER_BOSS = 2550.0  # 갑옷 거인 뒤에도 시가지 발판이 이어지는 거리
 ARMOR_ARENA_HP = 320.0
 ARMOR_ARENA_HEIGHT = 655.0
+ARMOR_CAMERA_ZOOM = 0.84     # 갑옷 거인전은 공격마다 배율을 바꾸지 않는다
+ARMOR_DEFEAT_PAN = 0.24      # 쓰러지는 갑옷 거인에게 카메라를 맞추는 시간
+ARMOR_DEFEAT_HOLD = 0.35     # 쓰러진 자세가 화면에 남는 시간
 ARMOR_ARENA_PLATES = 2
 ARMOR_BLADE_HITS_TO_BREAK = 10
 ARMOR_BLADE_DAMAGE_SCALE = (0.05, 0.125)  # 온전한 갑옷·한 번 깨진 갑옷
@@ -348,11 +345,12 @@ ARMOR_ENTRY_FORWARD = 220.0  # 짐승 거인을 쓰러뜨린 뒤 앞으로 이�
 ARMOR_ENTRY_DELAY = 0.85     # 짐승 거인이 쓰러진 직후 잠깐 남겨 두는 시간
 ARMOR_ENTRY_BLEND = 1.2      # 성벽 안쪽 마을 배경이 나타나는 시간
 THUNDER_SPEAR_DRAW_W = 48.0
-ARMOR_ARENA_SPEAR_HIT = (14.0, 23.0, 38.0)  # 몸통, 갑옷, 열린 목덜미
+ARMOR_ARENA_SPEAR_HIT = (22.0, 65.0, 90.0)  # 몸통, 갑옷, 열린 목덜미
+COLOSSAL_SPEAR_DAMAGE = 60.0   # 초대형 거인 목덜미에 쓴 뇌창 피해
 ARMOR_ARENA_TITAN_TIME = 9.0
 ARMOR_ARENA_OPEN = 1.75
-ARMOR_ARENA_SPEAR_OPEN = 2.6
-ARMOR_ARENA_COVER = 0.62         # 공격받은 뒤 팔을 들어 목덜미를 가리는 시간
+ARMOR_ARENA_SPEAR_OPEN = 3.5
+ARMOR_HIT_GUARD_TIME = 0.62      # 맞은 부위를 팔로 가리는 시간
 ARMOR_ARENA_BACKSTEP = (0.65, 260.0)  # 물러나는 시간과 거리
 ARMOR_WAVE_SPEED = 960.0
 ARMOR_WAVE_REACH = 590.0

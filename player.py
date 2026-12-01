@@ -70,7 +70,7 @@ Q_COOLDOWN = 0.35
 TORNADO_CD = Q_COOLDOWN   # 회오리도 Q 처럼 제한 없이 쓴다
 TORNADO_RISE = 0.4
 FORT_DAMAGE = 6.0            # 혼자 요새를 베면 오래 걸린다
-PART_ORDER = {'neck': 0, 'ankle': 1, 'body': 2}
+PART_ORDER = {'neck': 0, 'ankle': 1, 'hip': 2, 'body': 2}
 AIR_NECK_V = 75.0           # 공중에서 목덜미와 이만큼 높이 차이 안이면 목을 벤다
 DEATH_KNOCK = (360.0, 460.0)  # 쓰러질 때 뒤로 튕겨 나가는 속도 (가로, 위)
 DEATH_ANIM = 0.9            # 쓰러지는 모션(death 줄 8장) 시간. 끝나면 마지막 장(누운 자세) 그대로
@@ -547,7 +547,7 @@ class Player:
         if self.lane is None and part != 'neck' and g.lane is not None:
             if abs(g.nape()[1] - (self.y + 18)) < AIR_NECK_V:
                 return 'neck'
-        return 'body' if part == 'ankle' and not g.ankle_stagger_hits() else part
+        return 'body' if part == 'ankle' and g.kind != 'armor_boss' and not g.ankle_stagger_hits() else part
 
     def slash(self):
         """우클릭 또는 Q: 높이와 거인 종류에 따라 목덜미, 몸통, 발목을 벤다."""
@@ -624,6 +624,8 @@ class Player:
         return g.alive()
 
     def deal_hit(self, g, part):
+        if g.kind == 'armor_boss':
+            return g.hit(part, ATTACK * self.blade, source_x=self.x)
         return g.hit(part, ATTACK * self.blade)
 
     def tornado(self):

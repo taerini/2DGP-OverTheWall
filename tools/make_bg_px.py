@@ -674,24 +674,13 @@ def armor_town():
     town_sky(name, (101, 147, 173), (208, 215, 199))
     far = Image.new('RGBA', (TOWN_W, TOWN_H))
     draw = ImageDraw.Draw(far)
-    rnd = random.Random(185)
-    # 원경의 온전한 성벽. 끊기지 않는 상단 덮개돌 아래로 버팀벽이 이어진다.
-    crest = [(0, 64), (98, 67), (242, 69), (406, 63), (550, 60), (666, 60), (768, 64)]
-    draw.polygon(crest + [(TOWN_W, 198), (0, 198)], fill=(149, 156, 156))
-    draw.line([(x, y + 6) for x, y in crest], fill=(134, 145, 151), width=6)
-    draw.line(crest, fill=(176, 182, 176), width=4)
-    for row, y in enumerate(range(85, 198, 5)):
-        shift = 8 if row % 2 else 0
-        for x in range(-16 + shift, TOWN_W + 1, 16):
-            stone = lerp((148, 155, 156), (170, 175, 168), rnd.random() * 0.30 + (198 - y) / 420)
-            draw.rectangle((x, y, x + 14, y + 3), fill=stone)
-    for x, y, width in ((56, 67, 7), (127, 68, 8), (212, 70, 9), (309, 67, 11),
-                        (429, 64, 13), (553, 62, 12), (658, 62, 10), (727, 64, 9)):
-        draw.polygon([(x, y), (x + width, y), (x + width + 4, 198), (x - 3, 198)],
-                     fill=(160, 168, 167))
-        draw.polygon([(x + width - 2, y + 3), (x + width, y + 3), (x + width + 4, 198),
-                      (x + width + 1, 198)], fill=(135, 146, 150))
-    draw.rectangle((0, 188, TOWN_W, TOWN_H), fill=(154, 155, 141))
+    far_rnd = random.Random(186)
+    # 성 밖 시가지의 낮은 기와지붕 너머로 하늘이 열린다.
+    draw.rectangle((0, 159, TOWN_W, TOWN_H), fill=(158, 161, 146))
+    for x in (5, 32, 72, 106, 135, 163, 201, 237, 272, 295, 339, 371,
+              393, 426, 459, 489, 530, 553, 587, 620, 659, 690, 724):
+        town_house(draw, far_rnd, x, far_rnd.randint(165, 175), far_rnd.randint(24, 37),
+                   far_rnd.randint(23, 36), far_rnd.randint(12, 19), (175, 185, 180, 0.72))
     town_layer(far, name, 'far')
 
     mid = Image.new('RGBA', far.size)

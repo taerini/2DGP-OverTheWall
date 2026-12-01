@@ -13,8 +13,9 @@ PixelLab 에서 옆모습 한 장(create_image_pro, 여성형 그림을 그림�
 import json
 import os
 import shutil
+from itertools import product
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES = os.path.join(ROOT, 'resource')
@@ -36,7 +37,7 @@ BOSSES = {
         ('guard',  'giant_armor4_src/guard',  list(R(0, 5))),   # (여성형 막기)
         ('hit',    'giant_armor4_src/hit',    list(R(0, 8))),   # 맞고 뒤로 휘청 (주인공 맞기)
         ('broken', 'giant_armor4_src/broken', list(R(0, 8))),   # 꺾인 팔이 축 늘어지고 다른 손으로 어깨를 움켜쥔다
-        ('down',   'giant_armor4_src/down',   [0, 1, 2, 3, 5, 6, 7]),   # 앞으로 고꾸라진다 (4번은 번져서 뺀다)
+        ('down',   'boss/armor_motion_src/defeat_seated.png', list(R(0, 8))),  # PixelLab에서 무릎이 꺾이고 고개를 떨구는 동작으로 제작
         ('land',   'giant_armor4_src/land',   list(R(0, 8))),   # 쿵 착지해 깊이 앉았다 일어선다 (주인공 착지)
     ],
     # 짐승 거인: 작은 수염 난 사람 얼굴, 거대한 통몸과 처진 배, 아주 긴 팔, 짙은 갈색 털
@@ -64,10 +65,119 @@ COLOSSAL = {
 # PixelLab 원본 스트립의 줄과 타격 프레임 (0부터)
 ARMOR_MOTIONS = {
     'charge': (6, 10), 'sweep': (7, 11), 'stomp': (6, 10), 'slam': (7, 12),
-    'follow': (6, 6), 'counter': (6, 10), 'cover': (None, None), 'backstep': (None, None),
+    'follow': (6, 6), 'counter': (6, 10), 'backstep': (None, None),
     'stagger': (None, None), 'stride': (None, None),
 }
 ARMOR_MOTION_COLUMNS = 14
+# 주저앉는 장의 골반 갑옷 위치. 서 있을 때 쓰는 몸 높이 기준을 그대로 적용하면 가슴에 그려진다.
+ARMOR_DEFEAT_HIPS = {3: (140, 163), 4: (146, 198), 5: (146, 200), 6: (147, 201), 7: (147, 200)}
+
+
+PLATE_BREAK = [(-7, -16), (3, -13), (10, -17), (15, -8), (11, -2), (15, 5),
+               (8, 9), (4, 18), (-2, 14), (-9, 16), (-10, 7), (-16, 1), (-11, -5)]
+
+
+def armor_damage_patch(frame, part, level, center=None):
+    """자세마다 목·발목·골반의 위치를 찾아 그 부위의 깨진 갑옷을 그린다."""
+    bounds = frame.getbbox()
+    patch = Image.new('RGBA', frame.size)
+    if not bounds:
+        return patch
+    left, top, right, bottom = bounds
+    height = bottom - top
+    px = frame.load()
+    laid_down = right - left > height * 1.30
+    scale = max(0.74, min(1.10, height / 221))
+    if center is not None:
+        center_x, center_y = center
+    elif laid_down:
+        center_x = left + (right - left) * (0.19, 0.87, 0.49)[part]
+        center_y = top + height * (0.32, 0.65, 0.54)[part]
+        scale = max(0.70, min(1.10, (right - left) / 200))
+    elif part == 0:
+        neck = []
+        for y in range(top + max(11, round(height * 0.08)), top + max(27, round(height * 0.185))):
+            for x in range(left, right):
+                r, g, b, a = px[x, y]
+                if a > 120 and r > 63 and r > g * 1.40 and r - b > 24:
+                    neck.append((x, y))
+        if neck:
+            center_x = sum(x for x, _ in neck) / len(neck) + 7 * scale
+            center_y = sum(y for _, y in neck) / len(neck) + 5 * scale
+        else:
+            center_x, center_y = (left + right) / 2 - 6, top + height * 0.16
+    else:
+        center_y = round(bottom - 15 * scale) if part == 1 else round(top + height * 0.48)
+        widths = []
+        for y in range(max(top, center_y - 3), min(bottom, center_y + 4)):
+            runs = []
+            start = None
+            for x in range(left, right + 1):
+                if x < right and px[x, y][3] > 180:
+                    if start is None:
+                        start = x
+                elif start is not None:
+                    runs.append((start, x))
+                    start = None
+            if runs:
+                a, b = max(runs, key=lambda span: span[1] - span[0])
+                widths.append((a + b) / 2)
+        center_x = sorted(widths)[len(widths) // 2] if widths else (left + right) / 2
+    size_x, size_y = ((0.8, 0.65), (0.51, 0.67), (0.83, 0.80))[part]
+    if level == 2:
+        size_x *= 1.62
+        size_y *= 1.63
+    area = Image.new('L', frame.size)
+    draw = ImageDraw.Draw(area)
+    shape = [(dx * scale * size_x, dy * scale * size_y) for dx, dy in PLATE_BREAK]
+    points = [(center_x + dy, center_y - dx) if laid_down else (center_x + dx, center_y + dy)
+              for dx, dy in shape]
+    draw.polygon(points, fill=255)
+
+    rim = area.filter(ImageFilter.MaxFilter(3)).load()
+    cut = area.load()
+    inner = area.filter(ImageFilter.MinFilter(3)).load()
+    result = patch.load()
+    for y in range(top, bottom):
+        for x in range(left, right):
+            r, g, b, a = px[x, y]
+            if a != 255 or not rim[x, y] or r < 57 or r - g > 38 or g < b:
+                continue
+            if cut[x, y]:
+                shade = (r + g) // 2
+                fiber = (x + y // 3) % 7
+                if inner[x, y]:
+                    result[x, y] = (min(176, 37 + shade * 3 // 5 + fiber * 4),
+                                    11 + shade // 5 + fiber, 14 + shade // 6, a)
+                else:
+                    result[x, y] = (72 + shade // 4, 25 + shade // 8, 24 + shade // 9, a)
+            else:
+                result[x, y] = (min(255, r + 27), min(255, g + 18), min(255, b + 11), a)
+    return patch
+
+
+def build_armor_damage(name, sheet):
+    """목·발목·골반의 세 단계 조합을 원본과 같은 칸 배치로 저장한다."""
+    folder = os.path.join(OUT, 'armor_damage')
+    os.makedirs(folder, exist_ok=True)
+    down_row = next(i for i, row in enumerate(BOSSES['armor']) if row[0] == 'down') if name == 'armor' else -1
+    down_y = down_row * CELL
+    patches = {}
+    for part, level in product(range(3), (1, 2)):
+        layer = Image.new('RGBA', sheet.size)
+        for y in range(0, sheet.height, CELL):
+            for x in range(0, sheet.width, CELL):
+                frame = sheet.crop((x, y, x + CELL, y + CELL))
+                center = ARMOR_DEFEAT_HIPS.get(x // CELL) if y == down_y and part == 2 else None
+                layer.alpha_composite(armor_damage_patch(frame, part, level, center), (x, y))
+        patches[part, level] = layer
+    for combination in product(range(3), repeat=3):
+        damaged = sheet.copy()
+        for part, level in enumerate(combination):
+            if level:
+                damaged.alpha_composite(patches[part, level])
+        code = ''.join(map(str, combination))
+        damaged.save(os.path.join(folder, f'{name}_{code}.png'), compress_level=5)
 
 
 def armor_frames(path):
@@ -89,17 +199,35 @@ def torso_x(frame):
     return (left + right) // 2
 
 
+def armor_hit_guards(folder):
+    """PixelLab에서 만든 몸통·앞목·뒷목 방어 프레임을 묶는다."""
+    source = 'giant_armor4_src/guard'
+    idle, lift, body = (frame(source, i) for i in (0, 1, 2))
+    front = armor_frames(os.path.join(folder, 'guard_front.png'))
+    rear = armor_frames(os.path.join(folder, 'cover.png'))
+    rise = rear[:5]
+    return {
+        'guard_body': [idle, lift, body, body, body, lift, idle],
+        'guard_front': front,
+        'guard_nape': rise + [rise[-1]] * 2 + rise[-3::-1],
+    }
+
+
 def build_armor_motion():
     """PixelLab 원본 스트립을 갑옷 거인전 전용 시트로 묶는다."""
     folder = os.path.join(OUT, 'armor_motion_src')
     motions = {}
     rows = {}
     next_cell = 0
-    for name, (old_hit, new_hit) in ARMOR_MOTIONS.items():
-        path = os.path.join(folder, name + '.png')
-        if name in ('stagger', 'stride') and not os.path.exists(path):
-            continue
-        frames = armor_frames(path)
+    guards = armor_hit_guards(folder)
+    for name, (old_hit, new_hit) in (ARMOR_MOTIONS | dict.fromkeys(guards, (None, None))).items():
+        if name in guards:
+            frames = guards[name]
+        else:
+            path = os.path.join(folder, name + '.png')
+            if name in ('stagger', 'stride') and not os.path.exists(path):
+                continue
+            frames = armor_frames(path)
         expanded = len(frames) >= 16
         hit = new_hit if expanded else old_hit
         if name == 'charge' and expanded:
@@ -133,6 +261,7 @@ def build_armor_motion():
             row, col = divmod(rows[name]['start'] + j, columns)
             sheet.alpha_composite(image.crop((left, 0, right, CELL)), (col * CELL + left + dx, row * CELL))
     sheet.save(os.path.join(OUT, 'armor_motion.png'), optimize=True)
+    build_armor_damage('armor_motion', sheet)
     first = next(iter(rows.values()))
     meta = {'cell': CELL, 'foot': first['foot'], 'height': first['height'], 'columns': columns, 'sheet_rows': sheet_rows, 'rows': rows}
     with open(os.path.join(OUT, 'armor_motion_meta.json'), 'w', encoding='utf-8') as file:
@@ -149,12 +278,16 @@ def build(name):
     n_max = max(len(r[2]) for r in rows)
     sheet = Image.new('RGBA', (CELL * n_max, CELL * len(rows)), (0, 0, 0, 0))
     holds = {}
-    for r, (row, folder, frames, *_) in enumerate(rows):
-        dy = FOOT - frame(folder, frames[0]).getbbox()[3]          # 줄 첫 장의 발을 FOOT 에 맞춘다
+    for r, (row, source, frames, *_) in enumerate(rows):
+        if source.endswith('.png'):
+            strip = armor_frames(os.path.join(RES, source))
+            images = [strip[i] for i in frames]
+        else:
+            images = [frame(source, i) for i in frames]
+        dy = FOOT - images[0].getbbox()[3]                         # 줄 첫 장의 발을 FOOT 에 맞춘다
         if (name, row) in HOLD:
             holds[row] = [None if h is None else [h[0], h[1] + dy] for h in (HOLD[(name, row)][i] for i in frames)]
-        for c, i in enumerate(frames):
-            im = frame(folder, i)
+        for c, im in enumerate(images):
             box = Image.new('RGBA', (CELL, CELL), (0, 0, 0, 0))
             frame_dy = FOOT - im.getbbox()[3] if row == 'down' else dy
             box.paste(im, (0, frame_dy), im)
@@ -165,6 +298,8 @@ def build(name):
                 hold=holds)                                      # 돌을 쥔 손 위치 (칸 안 픽셀, 아래 채움)
     os.makedirs(OUT, exist_ok=True)
     sheet.save(os.path.join(OUT, name + '.png'))
+    if name == 'armor':
+        build_armor_damage(name, sheet)
     with open(os.path.join(OUT, name + '_meta.json'), 'w') as f:
         json.dump(meta, f, indent=1)
     print(f'saved boss/{name}.png', sheet.size, meta['height'])

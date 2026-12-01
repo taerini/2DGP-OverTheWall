@@ -16,7 +16,7 @@ python main.py
 ```
 리소스를 다시 만들려면 `pip install pillow` 후 `python tools/make_sprites.py`.
 
-갑옷 거인전부터 시작하려면 `python main.py armor`.
+갑옷 거인전부터 시작하려면 타이틀에서 F5를 누르거나 `python main.py armor`를 실행한다.
 여성형 격파 직후부터 테스트하려면 타이틀에서 F2를 누르거나 `python main.py after-female`을 실행한다.
 엔딩을 바로 보려면 타이틀에서 F3을 누른다.
 초대형 거인 변신 장면부터 보려면 타이틀에서 F4를 누른다.

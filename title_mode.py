@@ -61,6 +61,10 @@ def handle_events():
             import boss_stage
             boss_stage.preview_colossal()
             return
+        elif event.type == SDL_KEYDOWN and event.key == SDLK_F5:
+            import boss_stage
+            game_framework.change_mode(boss_stage.prepare('armor'))
+            return
         elif t > 0.4 and (event.type == SDL_MOUSEBUTTONDOWN or
                           (event.type == SDL_KEYDOWN and event.key in (SDLK_SPACE, SDLK_RETURN))):
             start_game()
@@ -131,6 +135,7 @@ def draw():
         render.text('F2 · 여성형 격파 이후부터 테스트', cx, y - 42, 14, SUB, 'center', alpha=a)
         render.text('F3 · 엔딩 보기', cx, y - 68, 14, SUB, 'center', alpha=a)
         render.text('F4 · 초대형 거인 변신부터 보기', cx, y - 94, 14, SUB, 'center', alpha=a)
+        render.text('F5 · 갑옷 거인전부터 시작', cx, y - 116, 14, SUB, 'center', alpha=a)
         nudge = 5 * abs((t % 1.0) * 2 - 1)    # 0 → 5 → 0: 글자 쪽으로 다가갔다 물러난다
         render.pixel_map(ARROW, cx - 104 - nudge, y - 10, 3, {'#': TEXT}, 255 * a)
         render.pixel_map([r[::-1] for r in ARROW], cx + 92 + nudge, y - 10, 3, {'#': TEXT}, 255 * a)

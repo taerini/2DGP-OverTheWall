@@ -22,51 +22,43 @@ ATTACK_TRAVEL = {'charge': 0.48, 'slam': 0.30}
 DOWN_TIME = 0.9
 # 예고, 이동, 타격 뒤에 쓰는 그림과 각 구간의 시작·끝 장
 ATTACK_POSES = {
-    'charge': (('guard', 0.05, 0.75), ('charge', 0.0, 0.98), ('land', 0.18, 0.95)),
-    'sweep': (('guard', 0.18, 0.92), None, ('punch', 0.45, 0.98)),
+    'charge': (('charge', 0.0, 0.22), ('charge', 0.22, 0.98), ('land', 0.18, 0.95)),
+    'sweep': (('punch', 0.0, 0.38), None, ('punch', 0.45, 0.98)),
     'stomp': (('land', 0.95, 0.02), None, ('land', 0.13, 0.98)),
     'slam': (('land', 0.96, 0.38), ('run', 0.20, 0.78), ('land', 0.05, 0.99)),
     'follow': (('punch', 0.88, 0.12), None, ('punch', 0.47, 0.99)),
-    'counter': (('guard', 0.86, 0.52), None, ('broken', 0.1, 0.85)),
+    'counter': (('punch', 0.0, 0.40), None, ('broken', 0.1, 0.85)),
 }
 boss = None
 arena = ARMOR_ARENA
+supply_bounds = ARMOR_ARENA
+city_start = WALL_X + 10.0
+defeat_shot_started = False
 spear_cd = 0.0
 demo_wire_cd = 0.0
 demo_strikes = set()
 
 
 def init():
-    map_data.restore_upper()
-    map_data.hide_upper()
-    for floor, segments in enumerate(ARMOR_PLATFORMS, 1):
-        map_data.lanes[floor].extend(segments)
-        for left, right in segments:
-            for x in (left + 75, right - 75):
-                map_data.anchors[floor].append((x, LANE_Y[floor], zone_of(x)))
-    map_data.anchors[0].extend((x, LANE_Y[0], zone_of(x)) for x in (1100, 1620, 2160, 2780))
     play_mode.wall.away = play_mode.fortress.hidden = True
     play_mode.skip_intro()
     p = play_mode.player
-    p.x, p.auto_x = ARMOR_PLAYER_X, None
-    start_fight(ARMOR_ARENA, ARMOR_BOSS_X)
-    center = camera_focus(p)
-    camera.set_view(FIELD_CAMERA_ZOOM, at=0.5, now=True)
-    camera.reset(center)
+    # 바로 시작해도 이야기대로 왔을 때와 같은 자리(시간시나 안쪽, 짐승 거인 뒤)에서 싸운다. 맵은 우리 벽부터 이어져 있다
+    from boss_stage import BEAST_AT
+    entry = SHIGANSHINA_START + BEAST_AT + ARMOR_ENTRY_FORWARD
+    offset = min(entry - ARMOR_PLAYER_X, map_data.world_right() - ARMOR_ARENA[1])
+    p.x, p.auto_x = ARMOR_PLAYER_X + offset, None
+    start_fight(tuple(x + offset for x in ARMOR_ARENA), ARMOR_BOSS_X + offset, SHIGANSHINA_START)
+    play_mode.background.enter_armor_town(SHIGANSHINA_START, now=True)
+    camera.set_view(ARMOR_CAMERA_ZOOM, at=0.5, now=True)
+    camera.reset(camera_focus(p))
 
 
-def enter_from_beast(entry):
+def enter_from_beast(entry, city_left):
     from gas_pickup import place_supplies
     p = play_mode.player
-    offset = min(entry - ARMOR_PLAYER_X, MAP_W - ARMOR_ARENA[1])
+    offset = min(entry - ARMOR_PLAYER_X, map_data.world_right() - ARMOR_ARENA[1])
     bounds = tuple(x + offset for x in ARMOR_ARENA)
-    # 발판을 다시 깔지 않고, 보스 뒤쪽의 기존 발판에 와이어 지점만 더한다.
-    for lane in range(FLOORS):
-        for left, right in map_data.lanes[lane]:
-            left, right = max(left, entry), min(right, bounds[1])
-            if right - left >= 150 and not any(left <= x <= right for x, _, _ in map_data.anchors[lane]):
-                x = (left + right) / 2
-                map_data.anchors[lane].append((x, LANE_Y[lane], zone_of(x)))
     for layer in (LAYER_GIANT, LAYER_PROJECTILE):
         for obj in game_world.objects(layer):
             game_world.remove_object(obj)
@@ -74,19 +66,25 @@ def enter_from_beast(entry):
         p.state_machine.handle_event(('FALL', None))
         p.hook_giant = None
     play_mode.stage = __import__(__name__)
-    start_fight(bounds, min(bounds[1] - 105, max(ARMOR_BOSS_X + offset, p.x + 340)))
-    place_supplies(p, True)
-    play_mode.background.enter_armor_town()
-    camera.set_view(camera.target_zoom, at=0.5)
+    start_fight(bounds, min(bounds[1] - 105, max(ARMOR_BOSS_X + offset, p.x + 340)), city_left)
+    place_supplies(p, True, bounds=supply_bounds)
+    play_mode.background.enter_armor_town(city_left)
+    camera.set_view(ARMOR_CAMERA_ZOOM, at=0.5)
 
 
-def start_fight(bounds, boss_x):
-    global boss, arena, spear_cd, demo_wire_cd
+def start_fight(bounds, boss_x, city_left):
+    global boss, arena, supply_bounds, city_start, defeat_shot_started, spear_cd, demo_wire_cd
     p = play_mode.player
-    arena = p.move_bounds = bounds
+    left, right = p.move_bounds
+    right = max(right, boss_x + ARMOR_CITY_AFTER_BOSS)
+    p.move_bounds = (left, right)
+    camera.right_edge = max(camera.right_edge, right + 310)
+    city_start, arena, supply_bounds = city_left, (city_left, right), bounds
+    map_data.extend_city(city_start, camera.right_edge)
     p.titan_wait = False
     boss = ArmorGiant(boss_x)
     game_world.add_object(boss, LAYER_GIANT)
+    defeat_shot_started = False
     spear_cd = demo_wire_cd = 0.0
     demo_strikes.clear()
     if not p.has_spear:
@@ -94,17 +92,33 @@ def start_fight(bounds, boss_x):
             from upgrade import SPEAR_CARD, apply
             apply(SPEAR_CARD)
         else:
-            play_mode.pending_upgrades = max(1, play_mode.pending_upgrades)
+            play_mode.pending_upgrades = max(1, play_mode.pending_upgrades)  # 뇌창 카드를 바로 고른다
     play_mode.hud.show_banner('갑옷 거인', '몸짓을 보고 와이어로 층과 거리를 바꿔라')
 
 
 def update(dt):
+    global defeat_shot_started
+    if boss.alive():
+        update_spear(dt)
+        return
+    p = play_mode.player
+    if p.dead or play_mode.end_t is not None:
+        return
+    if not defeat_shot_started:
+        defeat_shot_started = True
+        for projectile in game_world.objects(LAYER_PROJECTILE):
+            game_world.remove_object(projectile)
+        play_mode.hud.show_banner('갑옷 거인 격파', '')
+        camera.play([dict(x=boss.x, zoom=0.78, y=boss.y - 130,
+                          move=ARMOR_DEFEAT_PAN, hold=DOWN_TIME + ARMOR_DEFEAT_HOLD)])
+    elif boss.state_t >= DOWN_TIME + ARMOR_DEFEAT_HOLD:
+        from boss_stage import enter_colossal
+        enter_colossal(boss.x, city_start)
+
+
+def update_spear(dt):
     global spear_cd
     spear_cd = max(0.0, spear_cd - dt)
-    p = play_mode.player
-    if not boss.alive() and not p.dead and play_mode.end_t is None:
-        from boss_stage import enter_colossal
-        enter_colossal(boss.x)
 
 
 def retry():
@@ -113,13 +127,11 @@ def retry():
 
 
 def camera_focus(p):
-    """갑옷 거인의 예비 동작과 주인공이 같은 화면 안에 들어오도록 맞춘다."""
+    """고정된 배율에서 주인공과 갑옷 거인 사이로 카메라를 이동한다."""
     if not boss.alive():
         return p.x
-    span = abs(p.x - boss.x) + 500
-    limit = 0.84 if boss.attack == 'slam' else 0.96
-    camera.target_zoom = max(0.68, min(limit, SCREEN_W / span))
-    return (p.x + boss.x) / 2
+    lead = SCREEN_W / (2 * camera.target_zoom) - 240
+    return p.x + max(-lead, min(lead, (boss.x - p.x) / 2))
 
 
 def toggle_spear():
@@ -148,15 +160,16 @@ def fire_spear(x, y, on_impact=None):
     p = play_mode.player
     if not p.spear_equipped or spear_cd > 0 or p.titan_phase or p.held or p.dead or play_mode.end_t is not None:
         return
+    if p.spear_ammo <= 0:
+        play_mode.hud.show_message('뇌창 탄약이 없다')
+        return
     spear_cd = ARMOR_ARENA_SPEAR_CD
     game_world.add_object(ThunderSpear(*spear_origin(p, x), x, y, on_impact or boss.spear_hit), LAYER_PROJECTILE)
-    sound.sfx('wire')
+    p.spear_ammo -= 1
+    sound.sfx('thunder_spear_launch')
 
 
 def draw_world():
-    for x in arena:
-        sx, sy = camera.to_screen(x, LANE_Y[0])
-        render.rect(sx - 5, sy, sx + 5, sy + 130, (142, 128, 115), 215)
     draw_spear_aim()
 
 
@@ -166,7 +179,7 @@ def draw_spear_aim():
         tx, ty = aim_point(p)
         sx, sy = camera.to_screen(tx, ty)
         ox, oy = camera.to_screen(*spear_origin(p, tx))
-        color = (255, 207, 131) if spear_cd <= 0 else (163, 153, 147)
+        color = (255, 207, 131) if spear_cd <= 0 and p.spear_ammo else (163, 153, 147)
         distance = math.hypot(sx - ox, sy - oy)
         if distance > 0:
             ux, uy = (sx - ox) / distance, (sy - oy) / distance
@@ -184,15 +197,19 @@ def draw_hud():
     if play_mode.player.dead:
         render.text('갑옷 거인전 다시 시작', SCREEN_W / 2, SCREEN_H * 0.53, 24, (245, 225, 195), 'center')
         return
+    draw_spear_hud()
+
+
+def draw_spear_hud():
     p = play_mode.player
     if not p.has_spear:
         text = '뇌창 카드로 장비 획득'
     elif spear_cd > 0:
-        text = f'뇌창 재장전 {spear_cd:.1f}초'
+        text = f'뇌창 {p.spear_ammo}발 · 재장전 {spear_cd:.1f}초'
     elif p.spear_equipped:
-        text = '좌클릭 발사 · 우클릭 와이어 · E 넣기'
+        text = f'뇌창 {p.spear_ammo}발 · 우클릭 발사 · 좌클릭 와이어 · E 넣기'
     else:
-        text = 'E 뇌창 장착'
+        text = f'뇌창 {p.spear_ammo}발 · E 장착'
     render.text(text, SCREEN_W - 24, 26, 16, (255, 219, 154), 'right')
 
 
@@ -219,7 +236,7 @@ def demo_step():
     if (engage and spear_cd <= 0 and boss.attack_count > 0
             and not (boss.attack in ATTACK_TRAVEL and boss.warn - boss.age < 0.55)):
         toggle_spear()
-        target = boss.plate() if boss.armor else boss.nape()
+        target = boss.nape() if exposed else boss.armor_points()[0]
         p.mouse = camera.to_screen(*target)
         fire_spear(*target)
         toggle_spear()
@@ -253,6 +270,9 @@ class ArmorGiant(Giant):
         self.size = ARMOR_ARENA_HEIGHT
         self.hp = self.max_hp = ARMOR_ARENA_HP
         self.armor = self.max_armor = ARMOR_ARENA_PLATES
+        self.fractures = [0, 0, 0]  # 목, 발목, 골반
+        self.blade_armor_hits = [0, 0, 0]
+        self.damage_sheets = {}
         self.flash_t = 0.0
         self.open_t = 0.0
         self.open_age = 0.0
@@ -277,6 +297,8 @@ class ArmorGiant(Giant):
         self.maneuver = None
         self.last_maneuver = None
         self.maneuver_t = 0.0
+        self.hit_guard = None
+        self.hit_guard_t = 0.0
         self.reacted_to_nape = False
         self.allow_react = True
         self.walk_phase = 0.0
@@ -298,7 +320,14 @@ class ArmorGiant(Giant):
         return self.x - self.dir * self.size * 0.10, self.y + self.motion_lift() + self.size * height
 
     def plate(self):
-        return self.x + self.dir * self.size * 0.13, self.y + self.motion_lift() + self.size * 0.58
+        return self.x + self.dir * self.size * 0.09, self.y + self.motion_lift() + self.size * 0.49
+
+    def armor_points(self):
+        """목 앞쪽·발목·골반의 갑옷 판정 중심."""
+        feet = self.y + self.motion_lift()
+        neck_y = self.nape()[1] - self.size * 0.08
+        return ((self.x + self.dir * self.size * 0.10, neck_y),
+                (self.x, feet + self.size * 0.10), self.plate())
 
     def get_bb(self):
         half = self.size * 0.18
@@ -318,7 +347,12 @@ class ArmorGiant(Giant):
         if floor == neck:
             return 'neck'
         if floor < neck:
-            return 'ankle' if floor == 0 else 'body'
+            _, ankle, hip = self.armor_points()
+            if floor == map_data.floor_at(ankle[1]):
+                return 'ankle'
+            if floor == map_data.floor_at(hip[1]):
+                return 'hip'
+            return 'body'
         return None
 
     def update(self, dt):
@@ -331,6 +365,8 @@ class ArmorGiant(Giant):
         self.anim_t += dt
         self.flash_t = max(0.0, self.flash_t - dt)
         self.flinch_t = max(0.0, self.flinch_t - dt)
+        if not self.attack or self.age < self.warn:
+            self.hit_guard_t = max(0.0, self.hit_guard_t - dt)
         self.feint_cd = max(0.0, self.feint_cd - dt)
         delta = dt if p.center()[1] >= LANE_Y[3] else -dt * 1.4
         self.high_t = max(0.0, min(3.0, self.high_t + delta))
@@ -377,24 +413,20 @@ class ArmorGiant(Giant):
     def begin_maneuver(self, p):
         self.dir = 1 if p.x > self.x else -1
         retreat = abs(self.limit_x(self.x - self.dir * ARMOR_ARENA_BACKSTEP[1]) - self.x)
-        cover_bias = 0.7 if self.high_t > 1.0 else 0.43
-        if self.last_maneuver == 'cover':
-            cover_bias -= 0.25
-        self.maneuver = 'cover' if retreat < 80 or self.rng.random() < cover_bias else 'backstep'
-        self.last_maneuver = self.maneuver
+        counter_bias = 0.7 if self.high_t > 1.0 else 0.43
+        if self.last_maneuver == 'counter':
+            counter_bias -= 0.25
+        if retreat < 80 or self.rng.random() < counter_bias:
+            self.last_maneuver = 'counter'
+            self.begin_attack('counter', p)
+            return
+        self.maneuver = self.last_maneuver = 'backstep'
         self.maneuver_t = 0.0
         self.start_x = self.x
         self.target_x = self.limit_x(self.x - self.dir * ARMOR_ARENA_BACKSTEP[1])
-        if self.maneuver == 'cover':
-            sound.sfx_at('skid', self.x)
 
     def update_maneuver(self, dt, p):
         self.maneuver_t += dt
-        if self.maneuver == 'cover':
-            if self.maneuver_t >= ARMOR_ARENA_COVER:
-                self.maneuver = None
-                self.begin_attack('counter', p)
-            return
         k = min(1.0, self.maneuver_t / ARMOR_ARENA_BACKSTEP[0])
         self.x = self.start_x + (self.target_x - self.start_x) * k * (2 - k)
         if k >= 1.0:
@@ -440,7 +472,7 @@ class ArmorGiant(Giant):
             self.combo_hit = False
             self.combo_near_miss = False
             self.follow_pending = self.enraged and name != 'counter' and self.rng.random() < 0.58
-        sound.sfx_at('skid', self.x)
+        sound.sfx_at('armor_attack_windup', self.x)
 
     @staticmethod
     def limit_x(x):
@@ -559,28 +591,69 @@ class ArmorGiant(Giant):
         if message:
             play_mode.hud.show_message(message)
 
-    def hit(self, part, dmg, *, support=False):
+    def hit(self, part, dmg, *, support=False, source_x=None):
         if not self.alive():
             return 0.0, False
-        if part == 'neck':
-            if self.open_t > 0:
-                if not support:
-                    self.open_t = max(0.05, self.open_t - 0.85)  # 주인공이 베면 자세를 빨리 추스른다
-                    self.reacted_to_nape = True
-            elif self.armor:
-                effect.add(effect.Spark(*self.nape(), (242, 206, 143)))
-                return 0.0, False
+        armor_parts = {'neck': 0, 'ankle': 1, 'hip': 2}
+        if part in armor_parts:
+            i = armor_parts[part]
+            level = self.fractures[i]
+            if level < self.max_armor:
+                dmg *= ARMOR_BLADE_DAMAGE_SCALE[level]
             else:
-                dmg *= 0.25
+                dmg = ARMOR_ARENA_SPEAR_HIT[2 if part == 'neck' else 1]
+            if not support:
+                if part == 'neck' and self.open_t > 0:
+                    self.open_t = max(0.05, self.open_t - 0.85)
+                    self.reacted_to_nape = True
+                self.record_blade_hit(i)
         elif part == 'body':
-            dmg *= 0.12 if self.armor else 0.24
-        elif part == 'ankle':
-            dmg *= 0.28
+            dmg *= 0.12
         if support:
             dmg = self.limit_support_damage(dmg)
             if dmg <= 0:
                 return 0.0, False
-        return self.damage(dmg)
+        dealt, killed = self.damage(dmg)
+        if dealt > 0 and not killed and part != 'ankle':
+            if part == 'neck':
+                x = play_mode.player.x if source_x is None else source_x
+                guard = 'guard_front' if (x - self.x) * self.dir >= 0 else 'guard_nape'
+            else:
+                guard = 'guard_body'
+            self.react_guard(guard)
+        return dealt, killed
+
+    def react_guard(self, guard):
+        self.hit_guard = guard
+        self.hit_guard_t = ARMOR_HIT_GUARD_TIME
+
+    def record_blade_hit(self, part):
+        if self.fractures[part] >= self.max_armor:
+            return
+        self.blade_armor_hits[part] += 1
+        if self.blade_armor_hits[part] >= ARMOR_BLADE_HITS_TO_BREAK:
+            self.blade_armor_hits[part] = 0
+            self.crack_armor(part)
+
+    def crack_armor(self, part, *, from_spear=False):
+        if self.fractures[part] >= self.max_armor:
+            return
+        self.fractures[part] += 1
+        self.armor = self.max_armor - self.fractures[0]
+        self.damage_sheets.clear()
+        plate_x, plate_y = self.armor_points()[part]
+        away = 1 if play_mode.player.x < self.x else -1
+        effect.add(effect.ArmorShards(plate_x, plate_y, -away))
+        if not from_spear:
+            effect.add(effect.Puff(plate_x, plate_y, (255, 252, 239), 255, 0.12, vy=0, alpha=1.0))
+        self.flinch(away, big=True)
+        play_mode.flash_t = max(play_mode.flash_t, 0.11)
+        camera.shake(0.48, 24)
+        play_mode.hitstop = max(play_mode.hitstop, 0.14)
+        if self.attack and self.age >= self.warn:
+            self.pending_crack = True
+        else:
+            self.open_neck(ARMOR_ARENA_SPEAR_OPEN, '갑옷이 깨졌다!')
 
     def damage(self, amount):
         dealt = min(self.hp, amount)
@@ -595,31 +668,34 @@ class ArmorGiant(Giant):
     def spear_hit(self, x, y):
         if not self.alive() or play_mode.player.dead:
             return
-        effect.burst(x, y, 18, (255, 173, 86), 58, 330)
-        effect.add(effect.Ring(x, y, ARMOR_SPEAR_RADIUS, (255, 204, 143), 0.3))
-        sound.sfx_at('giant_attack', x)
         left, low, right, high = self.get_bb()
         dx, dy = max(left - x, x - right, 0), max(low - y, y - high, 0)
         if math.hypot(dx, dy) > ARMOR_SPEAR_RADIUS:
             return
         chip, plate_damage, nape_damage = ARMOR_ARENA_SPEAR_HIT
-        if (not self.armor or self.open_t > 0) and math.dist((x, y), self.nape()) <= ARMOR_SPEAR_RADIUS:
-            dmg = nape_damage
+        impact = (x, y)
+        points = self.armor_points()
+        targets = [(math.dist(impact, point), i) for i, point in enumerate(points)]
+        targets.append((math.dist(impact, self.nape()), -1))
+        distance, part = min(targets)
+        weak_hit = distance <= ARMOR_SPEAR_RADIUS
+        nape_hit = weak_hit and part == -1 and (not self.armor or self.open_t > 0)
+        if nape_hit:
+            away = 1 if play_mode.player.x < self.x else -1
+            self.flinch(away, big=True)
             if self.open_t > 0:
                 self.reacted_to_nape = True
-        elif self.armor and math.dist((x, y), self.plate()) <= ARMOR_SPEAR_RADIUS:
-            self.armor -= 1
-            dmg = plate_damage
-            if self.attack and self.age >= self.warn:
-                self.pending_crack = True  # 이미 몸을 던진 공격은 타격 뒤에 자세가 무너진다
-            else:
-                self.open_neck(ARMOR_ARENA_SPEAR_OPEN, '갑옷이 깨졌다!')
-        else:
-            dmg = chip
-        dealt, _ = self.damage(dmg)
-        effect.damage_number(x, y + 48, dealt, False, 29)
-        play_mode.hitstop = max(play_mode.hitstop, 0.10)
-        camera.shake(0.33, 12)
+        dmg = chip
+        if weak_hit:
+            self.crack_armor(max(0, part), from_spear=True)
+            dmg = nape_damage if nape_hit else plate_damage
+        dealt, killed = self.damage(dmg)
+        if not killed:
+            if not weak_hit or part == 2:
+                self.react_guard('guard_body')
+            elif part <= 0:
+                self.react_guard('guard_nape' if part == -1 else 'guard_front')
+        effect.damage_number(x, y + 48, dealt, weak_hit, 34)
 
     def body_pose(self):
         """발을 기준점으로 삼아 그림의 기울기와 높이를 움직임에 맞춘다."""
@@ -627,13 +703,9 @@ class ArmorGiant(Giant):
         lift, angle, scale_y = 0.0, 0.0, 1.0
         if not self.alive():
             row, progress = 'down', min(0.99, self.state_t / DOWN_TIME)
-            lift = -self.collapse_sink(DOWN_TIME)
         elif self.open_t > 0:
             row, progress = 'broken', 0.65
             scale_y = 0.86
-        elif self.maneuver == 'cover':
-            row, progress = 'guard', min(0.86, self.maneuver_t / ARMOR_ARENA_COVER)
-            scale_y = 0.92
         elif self.maneuver == 'backstep':
             k = min(1.0, self.maneuver_t / ARMOR_ARENA_BACKSTEP[0])
             row, progress = 'walk', 0.98 - 0.95 * k
@@ -672,9 +744,11 @@ class ArmorGiant(Giant):
             return 1 + int(last * self.walk_phase)
         if row == 'stagger':
             return min(last, round(last * self.open_age / 1.5))
+        if row == self.hit_guard and self.hit_guard_t > 0:
+            progress = 1.0 - self.hit_guard_t / ARMOR_HIT_GUARD_TIME
+            return min(last, int(progress * clip['frames']))
         if row == self.maneuver:
-            duration = ARMOR_ARENA_COVER if row == 'cover' else ARMOR_ARENA_BACKSTEP[0]
-            return min(last, round(last * self.maneuver_t / duration))
+            return min(last, round(last * self.maneuver_t / ARMOR_ARENA_BACKSTEP[0]))
         hit = clip['hit']
         strike_time = self.warn + self.travel
         start = clip.get('travel_start')
@@ -693,21 +767,31 @@ class ArmorGiant(Giant):
         motion = None
         if self.alive():
             motion = 'stagger' if self.open_t > 0 else self.attack or self.maneuver
+            if self.hit_guard_t > 0 and (not self.attack or self.age < self.warn) and not self.maneuver:
+                motion = self.hit_guard
             if not motion and self.walking:
                 motion = 'stride'
         if self.motion_art and motion in self.motion_meta['rows']:
             art, meta, row = self.motion_art, self.motion_meta, motion
+            sheet_name = 'armor_motion'
             rows = meta['rows']
             clip = rows[row]
             fr = self.pixel_motion_frame(row)
             lift, angle, scale_y = 0.0, 0.0, 1.0
         else:
             art, meta = self.art, self.art_meta
+            sheet_name = 'armor'
             rows = self.art_rows
             clip = None
             row, progress, lift, angle, scale_y = self.body_pose()
             n = self.art_rows[row]
             fr = min(n - 1, int(n * progress))
+        if any(self.fractures):
+            if sheet_name not in self.damage_sheets:
+                code = ''.join(map(str, self.fractures))
+                self.damage_sheets[sheet_name] = render.image(f'boss/armor_damage/{sheet_name}_{code}.png',
+                                                             pixel=True, cache=False)
+            art = self.damage_sheets[sheet_name]
         cell = meta['cell']
         height = clip.get('height', meta['height']) if clip else meta['height']
         scale = self.size / height

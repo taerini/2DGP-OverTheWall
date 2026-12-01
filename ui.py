@@ -235,10 +235,8 @@ class Hud:
         render.pixel_gauge(x0, SCREEN_H - 62, n, k, (220, 80, 60), ghost=self.boss_ghost, u=u, h=5)
         tip = None
         if boss.kind == 'armor_boss':
-            if boss.armor:
-                tip = f'갑옷 {boss.armor} · 몸통의 갑옷에 뇌창'
-            else:
-                tip = '갑옷 파괴'
+            neck, ankle, hip = boss.fractures
+            tip = f'갑옷 파손 · 목 {neck}/2 · 발목 {ankle}/2 · 골반 {hip}/2'
         elif boss.armor > 0:
             tip = f'껍질 {boss.armor} · 발목을 베어 껍질을 깨야 목덜미가 통한다'
         elif boss.kind == 'grin':

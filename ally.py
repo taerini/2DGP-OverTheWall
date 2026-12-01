@@ -22,7 +22,7 @@ from config import *
 from giant import GRAB_FRONT
 from player import Player, sheet, ATTACK, HIT_DMG, RUN_MAX, START_HP, AIR_NECK_V
 
-DOWN_TIME = 10.0         # 쓰러지면 이만큼 빠졌다가 주인공 곁으로 돌아온다
+DOWN_TIME = 20.0         # 쓰러지면 이만큼 빠졌다가 주인공 곁으로 돌아온다
 WIRE_CD = 0.9            # 와이어를 다시 걸기까지 (너무 자주 걸면 정신없다)
 VIEW_PAD = 80.0          # 동료는 화면 안에서만 움직인다: 화면 가장자리에서 이만큼 안쪽까지
 GAS_SPARE = 30.0         # 가스가 이보다 적으면 돌아다닐 때는 와이어를 쓰지 않는다 (싸울 때·피할 때만)
@@ -160,6 +160,8 @@ class Mate(Player):
             return 0.0, False
         if g.boss:
             self.rest_t = MATE_BOSS_REST
+            if g.kind == 'armor_boss':
+                return g.hit(part, ATTACK * self.blade * MATE_BOSS_POWER, support=True, source_x=self.x)
             return g.hit(part, ATTACK * self.blade * MATE_BOSS_POWER, support=True)
         rate = self.POWER if g.k <= 3 else self.BIG
         return g.hit(part, ATTACK * self.blade * rate,

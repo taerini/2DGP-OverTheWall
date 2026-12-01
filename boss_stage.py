@@ -304,14 +304,14 @@ def update(dt):
         armor_entry = beast_origin + BEAST_AT + ARMOR_ENTRY_FORWARD
         if done_t is not None and done_t >= ARMOR_ENTRY_DELAY and p.x >= armor_entry:
             import armor_stage
-            armor_stage.enter_from_beast(armor_entry)
+            armor_stage.enter_from_beast(armor_entry, beast_origin)
             return
     else:
         if transform_t is not None:
             update_colossal_transform(dt)
             return
         import armor_stage
-        armor_stage.spear_cd = max(0.0, armor_stage.spear_cd - dt)
+        armor_stage.update_spear(dt)
         # 높은 층(계단)에 오르면 카메라를 빼서 초대형 그림이 덜 커 보이고 주변 계단도 보이게 한다
         camera.target_zoom = TALL_ZOOM if map_data.tall() and p.y > LANE_Y[FLOORS - 1] else 1.0
         boss = next((g for g in play_mode.giants() if g.kind == 'colossal'), None)
@@ -460,18 +460,20 @@ def colossal_stairs(x):
 def preview_colossal():
     """타이틀에서 갑옷 거인을 이긴 직후를 준비해 같은 변신 연출을 재생한다."""
     import armor_stage
+    import upgrade
 
     game_framework.change_mode(prepare('armor'))
     p, boss = play_mode.player, armor_stage.boss
     p.x = boss.x - 270
-    p.has_spear = p.has_tornado = True
+    if not p.has_spear:
+        upgrade.apply(upgrade.SPEAR_CARD)
+    p.has_tornado = True
     play_mode.pending_upgrades = 0
     camera.reset(armor_stage.camera_focus(p))
-    boss.state = 'dead'
-    enter_colossal(boss.x)
+    boss.damage(boss.hp)
 
 
-def enter_colossal(armor_x):
+def enter_colossal(armor_x, city_left):
     """갑옷 거인 뒤의 길을 열고, 같은 배경과 주인공을 둔 채 초대형 변신으로 이어진다."""
     global mode, spawn_paused, started, done_t, transform_t, transform_x, transform_bolt
     p = play_mode.player
@@ -489,11 +491,8 @@ def enter_colossal(armor_x):
     if p.hook_giant is not None and not p.hook_giant.alive():
         p.state_machine.handle_event(('FALL', None))
         p.hook_giant = None
-    for rock in game_world.objects(LAYER_PROJECTILE):
-        game_world.remove_object(rock)
     shown.clear()
     shown.add('colossal')
-    play_mode.hud.show_banner('갑옷 거인 격파', '')
     ground = LANE_Y[0]
     follow_y = max(0.0, p.y - SCREEN_H * 0.46)
     camera.set_view(FIELD_CAMERA_ZOOM)
@@ -744,11 +743,8 @@ def fire_spear(x, y):
         return
 
     def impact(tx, ty):
-        effect.burst(tx, ty, 15, (255, 170, 94), 58, 310)
-        effect.add(effect.Ring(tx, ty, ARMOR_SPEAR_RADIUS, (255, 204, 143), 0.3))
-        sound.sfx_at('giant_attack', tx)
         if math.dist((tx, ty), col.nape()) <= ARMOR_SPEAR_RADIUS:
-            dealt, _ = col.hit('neck', ARMOR_ARENA_SPEAR_HIT[-1])
+            dealt, _ = col.hit('neck', COLOSSAL_SPEAR_DAMAGE)
         else:
             return
         effect.damage_number(tx, ty + 40, dealt, False, 29)
@@ -779,6 +775,9 @@ def draw_world():
 
 def draw_hud():
     if mode != 'ending':
+        if mode == 'colossal' and transform_t is None and play_mode.player.has_spear:
+            from armor_stage import draw_spear_hud
+            draw_spear_hud()
         return
     if sub is not None and sub[2] < sub[3]:   # 영화 자막: 아래 검은 띠 안에 한 글자씩
         who, text, t, _ = sub

@@ -2,23 +2,37 @@
   "cell": 256,
   "foot": 235,
   "height": 184,
+  "columns": 14,
+  "sheet_rows": 7,
   "rows": {
     "charge": {
       "frames": 9,
       "hit": 6,
+      "start": 0,
+      "height": 184,
+      "foot": 235,
       "travel_start": 5
     },
     "sweep": {
       "frames": 9,
-      "hit": 7
+      "hit": 7,
+      "start": 9,
+      "height": 184,
+      "foot": 235
     },
     "stomp": {
       "frames": 9,
-      "hit": 6
+      "hit": 6,
+      "start": 18,
+      "height": 184,
+      "foot": 235
     },
     "slam": {
       "frames": 12,
       "hit": 7,
+      "start": 27,
+      "height": 184,
+      "foot": 235,
       "travel_start": 3,
       "lift": [
         0,
@@ -37,19 +51,45 @@
     },
     "follow": {
       "frames": 9,
-      "hit": 6
+      "hit": 6,
+      "start": 39,
+      "height": 184,
+      "foot": 235
     },
     "counter": {
       "frames": 9,
-      "hit": 6
-    },
-    "cover": {
-      "frames": 9,
-      "hit": null
+      "hit": 6,
+      "start": 48,
+      "height": 184,
+      "foot": 235
     },
     "backstep": {
       "frames": 9,
-      "hit": null
+      "hit": null,
+      "start": 57,
+      "height": 184,
+      "foot": 235
+    },
+    "guard_body": {
+      "frames": 7,
+      "hit": null,
+      "start": 66,
+      "height": 252,
+      "foot": 254
+    },
+    "guard_front": {
+      "frames": 8,
+      "hit": null,
+      "start": 73,
+      "height": 253,
+      "foot": 254
+    },
+    "guard_nape": {
+      "frames": 10,
+      "hit": null,
+      "start": 81,
+      "height": 184,
+      "foot": 235
     }
   }
 }

@@ -22,8 +22,8 @@ def upper_floor(x, preferred):
     return 0
 
 
-def place_supplies(player, solo_boss):
-    left, right = player.move_bounds
+def place_supplies(player, solo_boss, *, bounds=None):
+    left, right = bounds if bounds is not None else player.move_bounds
     if solo_boss:
         sites = (left + GAS_PICKUP_ARENA_INSET, right - GAS_PICKUP_ARENA_INSET)
     else:
