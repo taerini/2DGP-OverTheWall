@@ -261,6 +261,9 @@ class Giant:
         self.blast_cd = 8.0                      # 거대 거인
         self.steaming, self.steam_cycle = False, COLOSSAL_STEAM_OFF
         self.steam_upper = True                 # 첫 증기는 아래층부터 시작한다
+        self.march_speed = None                  # 초대형: 우리 벽으로 걷는 속도 (걷기 시작하면 정해진다)
+        self.breached = False                    # 초대형: 벽을 부쉈다
+        self.marching = False                    # 초대형: 지금 걷고 있다 (걷기 그림을 쓴다)
         self.melon_cd = 2.0                      # 수박 거인: 다음 씨 뱉기까지
         self.melon_floor = 3                     # 수박 거인: 노리는 층 (0부터)
         self.seeds_left = 0
@@ -443,6 +446,8 @@ class Giant:
 
     def melon_pose(self):
         """(그림 위에 더 띄울 높이, 세로로 찌그러진 비율). 점프·쭈그리기는 그림이 하고, 모자란 만큼만 채운다"""
+        if self.kind == 'colossal':
+            return -COLOSSAL_SINK, 1.0               # 초대형: 발이 풀밭에 조금 묻히게 내린다
         w = self.melon_weight()
         if w <= 0:
             return 0.0, 1.0
@@ -1421,41 +1426,91 @@ class Giant:
                      else (0.0, COLOSSAL_STEAM_SPLIT))
         return self.x - COLOSSAL_STEAM_R, low, self.x + COLOSSAL_STEAM_R, high
 
+    def emit_steam(self, low, high):
+        """온몸에서 김을 사방(360도)으로 뿜는다. 높이는 표시된 구역 쪽에 몰리지만 경계에서 자르지 않고
+        반대쪽으로도 옅게 번진다. 일부는 화면 쪽으로 뿜어져 몸 위에서 크게 부풀며 다가온다."""
+        body_top = self.y + self.size * 0.92
+        mid, half = (low + high) / 2, (high - low) / 2
+        for _ in range(COLOSSAL_STEAM_PUFFS):
+            y = max(self.y, min(body_top, random.gauss(mid, half * 0.75)))   # 가운데에 몰리고 경계 너머로 번진다
+            x = self.x + random.uniform(-0.14, 0.14) * self.size
+            if random.random() < COLOSSAL_STEAM_FRONT:
+                # 화면 쪽으로: 거의 제자리에서 빠르게 크게 부푼다
+                effect.add(effect.Puff(x, y, (242, 238, 234), random.uniform(260, 480), random.uniform(0.9, 1.4),
+                                       random.uniform(-80, 80), random.uniform(20, 110), 0.88, grow=2.6))
+                continue
+            ang = random.uniform(0, 2 * math.pi)                 # 사방으로 (옆으로 조금 더 멀리)
+            speed = random.uniform(240, 680)
+            effect.add(effect.Puff(x, y, (240, 236, 232), random.uniform(280, 650), random.uniform(1.2, 2.0),
+                                   math.cos(ang) * speed * 1.15, math.sin(ang) * speed * 0.7 + 90, 0.86))
+
+    def steam_reach(self):
+        """뿜기 시작한 뒤 증기 앞머리가 몸 가운데에서 퍼져 나온 거리 (위험 구역 끝까지)."""
+        if not self.steam_active():
+            return 0.0
+        since = COLOSSAL_STEAM_ON - self.steam_cycle
+        return min(COLOSSAL_STEAM_R, self.size * 0.08 + COLOSSAL_STEAM_SPREAD * since)
+
     def steam_active(self):
         return self.steaming and self.kneel_t <= 0 and self.steam_cycle <= COLOSSAL_STEAM_ON
+
+    def march(self, dt):
+        """증기를 뿜든 말든 우리 벽을 향해 앞으로만 걷는다. 벽에 닿으면 벽을 부순다."""
+        stop = WALL_X + COLOSSAL_WALL_REACH
+        self.march_speed = COLOSSAL_SPEED
+        self.marching = False
+        if self.breached or play_mode.demo.ON:   # 시연은 서 있는 초대형의 계단을 오른다
+            return
+        self.dir = -1
+        step = min(self.march_speed * dt, self.x - stop)
+        if step > 0:
+            self.marching = True
+            before = self.step
+            self.x -= step
+            self.step += step
+            play_mode.background.burn_behind(self.x + COLOSSAL_FIRE_BEHIND)
+            stride = sum(COLOSSAL_WALK_FEET) * self.size / self.sh.h / 2   # 한 걸음마다 땅이 울린다
+            if int(self.step / stride) != int(before / stride):
+                foot = self.x + random.uniform(-0.12, 0.12) * self.size
+                if camera.visible(foot - 400, foot + 400):
+                    camera.shake(0.35, 9)
+                effect.steam(foot, self.y + 10, 6, 140, (150, 138, 124), 90)
+            return
+        self.breached = True
+        wall = play_mode.wall
+        wall.hp = 0
+        wall.hit_t = 0.0
+        camera.shake(1.4, 28)
+        sound.sfx('giant_attack')
+        for _ in range(24):
+            effect.steam(WALL_X + random.uniform(-80, 60), random.uniform(0, WALL_HEIGHT), 2, 90, (150, 140, 130), 120)
+        play_mode.hud.show_message('초대형 거인이 우리 벽을 부쉈다', 3.0)
 
     def colossal(self, dt):
         """아래층과 위층을 번갈아 예고하고, 표시된 높이에만 증기를 뿜는다."""
         if camera.in_shot():
             return
+        self.march(dt)
         self.steam_cycle -= dt
         if self.steam_cycle <= 0:
             self.steaming = not self.steaming
             if self.steaming:
                 self.steam_upper = not self.steam_upper
                 self.steam_cycle += COLOSSAL_STEAM_ON + COLOSSAL_STEAM_WARN
-                camera.shake(0.6, 8)
-                warning = '위층에 증기가 온다 — 아래층이나 바깥쪽으로' if self.steam_upper else '아래층에 증기가 온다 — 안전한 위층으로'
-                play_mode.hud.show_message(warning, 2.0)
+                camera.shake(0.6, 8)                 # 증기 예고는 붉은 위험 구역으로만 보여 준다 (글로 알려 주지 않는다)
             else:
                 self.steam_cycle += COLOSSAL_STEAM_OFF
-                play_mode.hud.show_message('증기가 멈췄다 — 지금 목덜미를 베라!', 2.5)
         self.steam_t -= dt
         if self.steam_active():
             left, low, right, high = self.steam_zone()
             if self.steam_t <= 0:
-                self.steam_t = 0.075
-                for _ in range(8):
-                    direction = random.choice((-1, 1))
-                    game_world.add_object(effect.Puff(
-                        self.x + direction * random.uniform(90, 360), random.uniform(low, high),
-                        (240, 236, 232), random.uniform(280, 650), random.uniform(1.2, 2.0),
-                        direction * random.uniform(220, 640), random.uniform(65, 180), 0.83), LAYER_EFFECT)
+                self.steam_t = COLOSSAL_STEAM_EVERY
+                self.emit_steam(low, high)
             if abs(play_mode.player.x - self.x) < COLOSSAL_STEAM_R and random.random() < dt * 4:
                 camera.shake(0.1, 3)
             p = play_mode.player
             px, py = p.center()
-            if left <= px <= right and low <= py < high:
+            if abs(px - self.x) <= self.steam_reach() and low <= py < high:   # 퍼져 나온 증기에 닿았을 때만
                 p.hurt(self.x, 1)
         elif self.steam_t <= 0:
             self.steam_t = 0.4                  # 멈춘 동안에도 몸에서 옅은 김이 조금 오른다
@@ -1469,7 +1524,14 @@ class Giant:
             left, low, right, high = self.steam_zone()
             sx1, sy1 = camera.to_screen(left, low)
             sx2, sy2 = camera.to_screen(right, high)
-            render.rect(sx1, sy1, sx2, sy2, DANGER, 34 if self.steam_active() else 58)
+            if self.steam_active():
+                a = 26                           # 뿜는 중: 옅게 남는다 (피해는 퍼져 나온 증기에 닿을 때만)
+            else:
+                # 예고: 뿜을 때가 가까울수록 점점 빠르게 깜빡인다
+                waited = COLOSSAL_STEAM_WARN - (self.steam_cycle - COLOSSAL_STEAM_ON)
+                phase = COLOSSAL_STEAM_BLINK * waited * waited
+                a = 22 + 70 * (0.5 + 0.5 * math.cos(2 * math.pi * phase))
+            render.rect(sx1, sy1, sx2, sy2, DANGER, a)
             render.line(sx1, sy1, sx1, sy2, DANGER, 220)
             edge = sy1 if self.steam_upper else sy2
             render.line(sx1, edge, sx2, edge, DANGER, 180)

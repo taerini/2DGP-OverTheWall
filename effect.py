@@ -10,8 +10,9 @@ from config import LAYER_EFFECT, SCREEN_H, SCREEN_W, THUNDER_SPEAR_BLAST_RADIUS
 class Puff:
     """김·연기·폭발. 커지면서 사라진다."""
 
-    def __init__(self, x, y, color=(235, 235, 235), size=30, life=1.0, vx=0.0, vy=30.0, alpha=0.7):
+    def __init__(self, x, y, color=(235, 235, 235), size=30, life=1.0, vx=0.0, vy=30.0, alpha=0.7, grow=0.9):
         self.img = render.image('puff.png')
+        self.grow = grow                # 사라질 때까지 커지는 정도 (클수록 화면 쪽으로 다가오는 것처럼 보인다)
         self.x, self.y = x, y
         self.vx, self.vy = vx, vy
         self.color, self.size, self.life, self.alpha = color, size, life, alpha
@@ -26,7 +27,7 @@ class Puff:
 
     def draw(self):
         k = self.t / self.life
-        s = self.size * (0.6 + 0.9 * k)
+        s = self.size * (0.6 + self.grow * k)
         sx, sy = camera.to_screen(self.x, self.y)
         render.tint(self.img, self.color, self.alpha * (1 - k))
         self.img.draw(sx, sy, s, s)

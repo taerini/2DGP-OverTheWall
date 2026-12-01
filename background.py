@@ -47,6 +47,7 @@ class Background:
         self.t = 0.0
         self.town_transition = None
         self.town_mix = 0.0
+        self.town_left = None        # 시가지 배경이 시작되는 x. 이보다 왼쪽(숲·들판)으로 가면 시가지 배경이 걷힌다
         self.flares = []
         self.ending = False
         self.fire_origin = None
@@ -262,10 +263,15 @@ class Background:
         img.opacify(1.0)
         smoke.opacify(1.0)
 
-    def enter_armor_town(self):
+    def enter_armor_town(self, left=None, now=False):
+        """시간시나 안쪽 시가지 배경을 덮는다. left 보다 왼쪽에서는 원래 구간 배경(숲·들판)이 보인다."""
         bg = ARMOR_TOWN['bg']
         self.town_transition = tuple(px(f'{layer}_px_{bg}.png') for layer in ('sky', 'far', 'mid'))
-        self.town_mix = 0.0
+        self.town_mix = 1.0 if now else 0.0
+        self.town_left = left
+        with open(f'resource/fire_sites_{bg}.json') as f:     # tools/make_bg_px.py 가 집 자리에서 뽑았다
+            data = json.load(f)
+        self.fire_sites = (data['width'], data['sites'])
 
     def tile(self, img, parallax, y, alpha, depth, *, street_start=None, bottom_crop=0, weight=None):
         """img 를 가로로 이어 깐다. depth 만큼 카메라 배율을 따라 줄어든다 (화면 바닥에 붙인 채)"""
@@ -332,10 +338,11 @@ class Background:
         if self.town_transition and town > 0.01:
             sky, far, mid = self.town_transition
             camera.screen_scale()
-            sky.opacify(self.town_mix)
+            sky.opacify(town)
             sky.draw_to_origin(0, 0, SCREEN_W, SCREEN_H)
-            self.tile(far, FAR_P, 0, self.town_mix, FAR_DEPTH)
-            self.tile(mid, MID_P, -40, self.town_mix, MID_DEPTH)
+            self.tile(far, FAR_P, 0, town, FAR_DEPTH)
+            self.draw_town_fire_behind(town, -40, MID_DEPTH)
+            self.tile(mid, MID_P, -40, town, MID_DEPTH)
         if self.after_mid:
             self.after_mid()                    # 판마다 언덕 앞에 그리는 것 (결말의 벽)
         # 안개 띠

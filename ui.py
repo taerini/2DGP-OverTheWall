@@ -243,5 +243,11 @@ class Hud:
             tip = '손에 붙잡히면 스페이스 연타로 빠져나온다'
         elif boss.kind == 'smart':
             tip = '목덜미를 베이면 손으로 가린다 · 손을 내린 틈에 베기'
+        tip_color = (230, 200, 160)
+        if boss.kind == 'colossal' and boss.march_speed:
+            left = max(0.0, boss.x - WALL_X - COLOSSAL_WALL_REACH) / boss.march_speed
+            tip = f'우리 벽까지 {int(left // 60)}:{int(left % 60):02d}'
+            if left < 30:
+                tip_color = (255, 120, 100)
         if tip:
-            render.text(tip, SCREEN_W / 2, SCREEN_H - 80, 13, (230, 200, 160), 'center')
+            render.text(tip, SCREEN_W / 2, SCREEN_H - 80, 13, tip_color, 'center')

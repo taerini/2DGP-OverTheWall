@@ -617,6 +617,9 @@ def update():
     background.update(dt)
     hud.update(dt)
     camera.follow_y = max(0.0, player.y - camera.view_h() * 0.45) if map_data.tall() else 0.0
+    fixed_y = stage.fixed_view_y() if hasattr(stage, 'fixed_view_y') else None
+    if fixed_y is not None:
+        camera.follow_y = fixed_y                         # 판이 화면 높이를 고정한다 (초대형 판)
     if camera.cinema:
         camera.follow_y = -camera.bar_h                   # 영화 띠: 땅을 아래 띠 위로 올린다
     update_play_camera(dt)

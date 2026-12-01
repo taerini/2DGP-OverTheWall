@@ -5,7 +5,7 @@ prepare('beast') 또는 prepare('ending') 이 구간(ZONES)을 바꾸고 play_mo
 - 2판 짐승: 시간시나 구. 일반 거인과 싸우며 전진하면 짐승 거인이 등장하고 투석이 시작된다.
   짐승을 쓰러뜨리고 오른쪽으로 전진하면 같은 월드에서 갑옷 거인 와이어전이 이어진다.
   갑옷을 이기면 같은 맵에서 병사가 초대형 거인으로 변신한다.
-- 2판 초대형: 같은 시간시나에서 병사가 변신한다. 목덜미에 닿을 수 있게 앞에 25층 계단을 깐다.
+- 2판 초대형: 같은 시간시나에서 병사가 변신한다. 시가지 전체의 길이 12층까지 열린다.
   아래층과 위층에 번갈아 증기를 뿜는다. 쓰러뜨리면 이야기 장면(s4_end) 뒤 3판으로.
 - 3판(결말): 이야기 장면 없이 걷는 장면. 들판 → 모래 언덕이 있는 모래밭 → 언덕 앞에 높은 벽이 길게 나타난다
   (벽 너머로는 언덕이 없다) → 벽 끝을 지나면 바다가 보인다.
@@ -37,7 +37,7 @@ STAGES = {
     'armor': [ARMOR_TOWN] * 2,
     'colossal': [
         dict(ALL_ZONES[5], name='불타는 시간시나', kind='swarm', boss='colossal', boss_at=0.12, crowd=0.4,
-             story='붉게 표시된 증기 구역을 피해 계단을 오르고, 목덜미가 드러나면 베어라'),
+             story='우리 벽으로 걸어오는 초대형을 따라가며 증기를 피하고, 목덜미가 드러나면 베어라'),
         dict(ALL_ZONES[5], name='불타는 시간시나', kind='swarm', crowd=0.4,
              story='불타는 마을'),
     ],
@@ -78,9 +78,15 @@ SEA_AT = WALL_END + 900.0      # 결말: 벽 끝을 지나 이만큼 오면 바�
 WALL_P = 0.6                   # 벽이 언덕보다 앞이라 언덕보다 조금 빨리 지나간다 (가로 시차)
 END_FADE = 3.0            # 마지막 자막 뒤 하얗게 바래는 시간
 TALL_ZOOM = 0.6          # 초대형 판: 높은 층에 올랐을 때의 카메라 배율
-COLOSSAL_OVERVIEW, COLOSSAL_OVERVIEW_Y = 0.17, -390
-COLOSSAL_SIDE_AT, COLOSSAL_BITE_AT = 2.56, 2.75
-COLOSSAL_BOLT_AT, COLOSSAL_REVEAL_AT = 3.60, 3.98
+# 임시: 초대형 판에서 배율이 오르내리면 어지러워서, 변신 뒤에는 12층이 모두 보이는 화면으로 고정한다 (False 면 예전처럼)
+COLOSSAL_FIXED_VIEW = True
+COLOSSAL_VIEW_ZOOM = 0.5
+COLOSSAL_VIEW_Y = LANE_Y[0] - LANE_Y[0] / COLOSSAL_VIEW_ZOOM   # 땅이 평소처럼 화면 바닥 바로 위에 온다
+COLOSSAL_OVERVIEW, COLOSSAL_OVERVIEW_Y = 0.36, -175   # 초대형 온몸 보기 (12층 키에 맞춰 머리 위로 약 330 여유)
+# 변신 연출: 다가가기 → 클로즈업(앞모습 → 옆모습) → 넓게 빼기 → 손 깨물기 → 번개 → 초대형
+COLOSSAL_SIDE_AT, COLOSSAL_BITE_AT = 2.00, 3.40
+COLOSSAL_BOLT_AT, COLOSSAL_REVEAL_AT = 4.25, 4.63
+COLOSSAL_WIDE_ZOOM = 0.64      # 다가갈 때와 손을 깨물 때의 넓은 화면
 SOLDIER_CELL_W, SOLDIER_CELL_H, SOLDIER_FEET = 144, 160, 155
 SOLDIER_SCALE = 0.70
 ENTRANCE_GAP = 1500.0     # 보스가 나타나는 자리: 주인공 앞으로 이만큼
@@ -134,7 +140,9 @@ def prepare(name):
     mode, beast_origin = name, 0.0
     import config
     config.ZONE_SHIFT = ZONE_W - SAND_AT if name == 'ending' else 0.0
-    ZONES[:] = [dict(z) for z in STAGES[name]]
+    ZONE_STARTS[2] = SHIGANSHINA_START
+    # 갑옷 거인전부터 바로 시작해도 맵은 이야기와 같다 (우리 벽 → 들판 → 숲 → 시간시나)
+    ZONES[:] = [dict(z) for z in (ORIGINAL if name == 'armor' else STAGES[name])]
     play_mode.stage = __import__('armor_stage' if name == 'armor' else 'boss_stage')
     return play_mode
 
@@ -308,13 +316,17 @@ def update(dt):
             armor_stage.enter_from_beast(armor_entry, beast_origin)
             return
     else:
+        update_high_floors()
         if transform_t is not None:
             update_colossal_transform(dt)
             return
         import armor_stage
         armor_stage.update_spear(dt)
         # 높은 층(계단)에 오르면 카메라를 빼서 초대형 그림이 덜 커 보이고 주변 계단도 보이게 한다
-        camera.target_zoom = TALL_ZOOM if map_data.tall() and p.y > LANE_Y[FLOORS - 1] else 1.0
+        if COLOSSAL_FIXED_VIEW:
+            camera.target_zoom = COLOSSAL_VIEW_ZOOM
+        else:
+            camera.target_zoom = TALL_ZOOM if map_data.tall() and p.y > LANE_Y[FLOORS - 1] else 1.0
         boss = next((g for g in play_mode.giants() if g.kind == 'colossal'), None)
         if boss is not None and 'colossal' not in shown:
             shown.add('colossal')
@@ -444,18 +456,38 @@ def update_beast_entrance(dt, beast):
         entrance_t = None
 
 
-def colossal_stairs(x):
-    from gas_pickup import GasPickup
+def fixed_view_y():
+    """초대형 판(변신 뒤)은 12층이 모두 보이는 높이에 화면을 고정한다. 아니면 None."""
+    if COLOSSAL_FIXED_VIEW and mode == 'colossal' and transform_t is None:
+        return COLOSSAL_VIEW_Y
+    return None
 
-    map_data.add_stairs(x - COLOSSAL_STAIRS[0], x - COLOSSAL_STAIRS[1], zone_of(x))
-    stair_start, stair_end = x - COLOSSAL_STAIRS[0], x - COLOSSAL_STAIRS[1]
+
+def update_high_floors():
+    """위층 발판은 화면 둘레에만 둔다. 같은 자리에는 늘 같은 발판이라 생기고 사라지는 게 보이지 않는다."""
+    left = camera.x - HIGH_LANE_MARGIN
+    map_data.raise_near(left, camera.x + camera.view_w() + HIGH_LANE_MARGIN)
+
+
+def colossal_city(x, city_left, city_right):
+    """초대형 앞 계단을 깔고, 초대형이 걸어올 길(우리 벽까지)에도 높은 층과 가스 보급을 둔다."""
+    from gas_pickup import GasPickup, upper_floor
+
+    map_data.raise_city(min(city_left, WALL_X + 10), city_right)
+    map_data.raise_near(WALL_X, city_right)      # 보급 자리를 고를 때만 온 길에 깔고, 이후로는 화면 둘레만 남긴다
+    stair_start = max(city_left, x - COLOSSAL_STAIRS[0])
+    stair_end = x - COLOSSAL_STAIRS[1]
     game_world.add_object(GasPickup(stair_start + 230, play_mode.player, 0), LAYER_BUILDING)
     for floor in range(5, FLOORS_MAX, 5):
         spans = [span for span in map_data.lanes[floor] if span[0] < stair_end and span[1] > stair_start]
         if not spans:
             continue
-        left, right = min(spans, key=lambda span: abs(span[0] - stair_start))
-        supply_x = min(right - 55, max(stair_start, left) + 190)
+        target = stair_start + 540 + floor * 42
+        left, right = min(spans, key=lambda span: abs(min(span[1], max(span[0], target)) - target))
+        supply_x = min(right - 55, max(left + 55, target))
+        game_world.add_object(GasPickup(supply_x, play_mode.player, floor), LAYER_BUILDING)
+    for i, supply_x in enumerate(range(round(WALL_X + 600), round(stair_start) - 300, round(COLOSSAL_GAS_GAP))):
+        floor = upper_floor(supply_x, (0, 5, 10)[i % 3]) if i % 3 else 0
         game_world.add_object(GasPickup(supply_x, play_mode.player, floor), LAYER_BUILDING)
 
 
@@ -482,10 +514,9 @@ def enter_colossal(armor_x, city_left):
     mode, spawn_paused, started, done_t = 'colossal', True, True, None
     transform_t, transform_bolt = 0.0, None
     transform_x = max(p.x + 2350, armor_x + 2750)
-    right = transform_x + 1380
-    camera.right_edge = max(MAP_W, transform_x + SCREEN_W / (2 * COLOSSAL_OVERVIEW) + 200)
-    map_data.lanes[0][0] = (map_data.lanes[0][0][0], camera.right_edge)
-    colossal_stairs(transform_x)
+    right = max(p.move_bounds[1], transform_x + 1380)
+    camera.right_edge = max(camera.right_edge, right + 310, transform_x + SCREEN_W / (2 * COLOSSAL_OVERVIEW) + 200)
+    colossal_city(transform_x, city_left, camera.right_edge)
     play_mode.stage = __import__(__name__)
     p.move_bounds = (p.move_bounds[0], right)
     p.invuln = max(p.invuln, 1.8)
@@ -499,13 +530,16 @@ def enter_colossal(armor_x, city_left):
     follow_y = max(0.0, p.y - SCREEN_H * 0.46)
     camera.set_view(FIELD_CAMERA_ZOOM)
     camera.play([
-        dict(x=None, zoom=camera.zoom, y=camera.y, move=0.15, hold=0.50),
-        dict(x=transform_x - 280, zoom=0.64, y=ground - 215, move=1.05),
-        dict(x=transform_x, zoom=2.0, y=ground - 146, move=0.72, hold=1.56),
-        dict(x=transform_x, zoom=COLOSSAL_OVERVIEW, y=COLOSSAL_OVERVIEW_Y, move=1.30, hold=1.45),
+        # 땅은 평소처럼 아래 검은 띠 바로 위에 둔다 (더 내려가면 풀밭 띠가 두껍게 보인다)
+        dict(x=transform_x - 280, zoom=COLOSSAL_WIDE_ZOOM, y=camera.letterbox_floor_y(ground, COLOSSAL_WIDE_ZOOM), move=1.05),
+        dict(x=transform_x, zoom=2.0, y=camera.letterbox_floor_y(ground, 2.0), move=0.72, hold=1.00),     # 클로즈업: 돌아선다
+        dict(x=transform_x, zoom=COLOSSAL_WIDE_ZOOM, y=camera.letterbox_floor_y(ground, COLOSSAL_WIDE_ZOOM),
+             move=0.60, hold=0.90),                                   # 넓게 빼고 손을 깨문다
+        dict(x=transform_x, zoom=COLOSSAL_OVERVIEW, y=COLOSSAL_OVERVIEW_Y, move=1.30, hold=1.45),   # 번개 → 초대형 온몸
+    ] + ([dict(x=None, zoom=COLOSSAL_VIEW_ZOOM, y=COLOSSAL_VIEW_Y, move=1.30)] if COLOSSAL_FIXED_VIEW else [
         dict(x=None, zoom=0.52, y=follow_y, move=1.30),
         dict(x=None, zoom=FIELD_CAMERA_ZOOM, y=follow_y, move=0.70),
-    ])
+    ]))
 
 
 def update_colossal_transform(dt):
@@ -531,7 +565,7 @@ def update_colossal_transform(dt):
                 side * random.uniform(160, 600), random.uniform(120, 540), 0.91))
     if not camera.in_shot():
         transform_t = transform_bolt = None
-        play_mode.hud.show_banner('초대형 거인', '증기가 잠잠해질 때 목덜미를 노려라')
+        play_mode.hud.show_banner('초대형 거인', '불타는 시간시나')
 
 
 def colossal_entrance(col):
@@ -539,9 +573,10 @@ def colossal_entrance(col):
     p = play_mode.player
     col.x = p.x + ENTRANCE_GAP
     col.speed = 0.0
-    colossal_stairs(col.x)
+    colossal_city(col.x, p.move_bounds[0], camera.right_edge)
     camera.play([dict(x=col.x, zoom=COLOSSAL_OVERVIEW, y=COLOSSAL_OVERVIEW_Y, move=1.4, hold=2.6),
-                 dict(x=None, zoom=1.0, move=1.6)])
+                 dict(x=None, zoom=COLOSSAL_VIEW_ZOOM if COLOSSAL_FIXED_VIEW else 1.0,
+                      y=COLOSSAL_VIEW_Y if COLOSSAL_FIXED_VIEW else 0.0, move=1.6)])
     camera.shake(1.2, 12)
     for i in range(30):
         effect.steam(col.x + random.uniform(-300, 300), random.uniform(0, col.size), 1, 60, (238, 232, 226), 160)
