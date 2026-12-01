@@ -14,6 +14,7 @@ resource/bg_px_src/ 의 PixelLab 원본을 게임 배경 형식에 맞게 바꾼
      lane_px_left.png, lane_px_mid.png, lane_px_right.png, prop_px_*.png
 (필요: pillow)
 """
+import json
 import os
 import random
 import sys
@@ -385,6 +386,76 @@ def ending_wall():
     save(image, 'ending_wall_px.png')
 
 
+def town_fire_haze():
+    """시가지 뒤에서 솟는 불길 여섯 장. 배경과 같은 크기의 픽셀(게임에서 3배)로, 안개 낀 배경처럼 색을 눌렀다.
+    아래는 넓고 위로 갈수록 갈라지는 혀 모양이고, 장마다 혀가 흔들린다."""
+    cw, ch, frames = 24, 40, 6
+    haze, k = (174, 173, 157), 0.32
+    colors = [lerp(c, haze, k) for c in ((150, 62, 38), (198, 98, 52), (228, 150, 84), (240, 200, 128))]
+    sheet = Image.new('RGBA', (cw * frames, ch))
+    for f in range(frames):
+        im = Image.new('RGBA', (cw, ch))
+        d = ImageDraw.Draw(im)
+        rnd = random.Random(4100 + f)
+        for layer, color in enumerate(colors):
+            shrink = 1 - layer * 0.24
+            for tongue in range(4 - layer // 2):
+                cx = cw / 2 + rnd.uniform(-5, 5) * shrink
+                h = (ch - 4) * shrink * rnd.uniform(0.55, 1.0)
+                w = cw * 0.42 * shrink * rnd.uniform(0.7, 1.0)
+                sway = rnd.uniform(-4, 4)
+                d.polygon([(cx - w / 2, ch - 1), (cx - w / 4 + sway / 2, ch - 1 - h * 0.55),
+                           (cx + sway, ch - 1 - h), (cx + w / 4 + sway / 2, ch - 1 - h * 0.5),
+                           (cx + w / 2, ch - 1)], fill=color + (255,))
+        # 아래 1/4 은 옅어지며 사라진다 (밑동이 혹시 드러나도 뚝 끊긴 바닥이 보이지 않게)
+        a = im.getchannel('A').load()
+        fade = ch // 4
+        for y in range(ch - fade, ch):
+            k = (ch - 1 - y) / fade
+            for x in range(cw):
+                a[x, y] = round(a[x, y] * k)
+        sheet.alpha_composite(im, (f * cw, 0))
+    save(sheet, 'town_fire_haze_px.png')
+
+
+def town_smoke():
+    """불난 자리에서 오르는 연기 기둥 12장 (반복). 아래는 좁고 위로 갈수록 넓게 퍼지며 바람에 눕는다.
+    안쪽 무늬(부드러운 잡음)가 장마다 위로 흘러가서 연기가 피어오르는 것처럼 보인다. 둥근 덩어리 없이 기둥 하나다."""
+    cw, ch, frames, step = 40, 120, 12, 4
+    period = frames * step                      # 무늬가 한 바퀴 도는 높이 (장 수 × 한 장에 오르는 픽셀)
+    rnd = random.Random(5150)
+    small = Image.new('L', (cw // 4, period // 4))
+    small.putdata([rnd.randrange(256) for _ in range(small.width * small.height)])
+    tile = Image.new('L', (cw // 4, period // 4 * 3))           # 위아래로 이어 붙여 늘린 뒤 가운데만 쓴다 (이음매 없이)
+    for k in range(3):
+        tile.paste(small, (0, k * small.height))
+    tile = tile.resize((cw, period * 3), Image.Resampling.BICUBIC).crop((0, period, cw, period * 2))
+    noise = tile.load()
+    haze = (174, 173, 157)
+    sheet = Image.new('RGBA', (cw * frames, ch))
+    for f in range(frames):
+        im = Image.new('RGBA', (cw, ch))
+        px = im.load()
+        for y in range(ch):
+            t = 1 - y / (ch - 1)                     # 0 = 밑동, 1 = 꼭대기
+            cx = cw * (0.34 + 0.30 * t * t)           # 위로 갈수록 바람 쪽으로 눕는다
+            half = cw * (0.16 + 0.40 * t)
+            v = min(1.0, t / 0.08) * (1 - t) ** 0.8
+            for x in range(cw):
+                g = max(0.0, 1 - abs(x + 0.5 - cx) / half)
+                if g <= 0 or v <= 0:
+                    continue
+                n = noise[x, (y + f * step) % period] / 255
+                a = 255 * 1.15 * g ** 0.9 * v * (0.30 + 0.70 * n)
+                a = round(a / 32) * 32                # 단계를 나눠 배경처럼 뭉툭한 픽셀로
+                if a <= 0:
+                    continue
+                shade = lerp((66, 60, 58), (128, 122, 118), min(1.0, n * 0.5 + t * 0.6))
+                px[x, y] = lerp(shade, haze, 0.22) + (min(255, a),)
+        sheet.alpha_composite(im, (f * cw, 0))
+    save(sheet, 'town_smoke_px.png')
+
+
 def town_fire():
     """기존 지붕과 벽 위에 얹을 작은 불꽃 네 장."""
     cell = 48
@@ -685,20 +756,58 @@ def armor_town():
 
     mid = Image.new('RGBA', far.size)
     draw = ImageDraw.Draw(mid)
+    rnd = random.Random(185)
     draw.rectangle((0, 186, TOWN_W, TOWN_H), fill=(145, 142, 122))
     draw.rectangle((0, 216, TOWN_W, TOWN_H), fill=(130, 131, 110))
     town_grass(draw, rnd, 188, 239, (145, 142, 122), 1150)
+    houses = []      # (x, 너비, 지붕 꼭대기 y): 불 붙일 자리를 고를 때 쓴다
     for x in (10, 54, 120, 168, 206, 252, 335, 385, 418, 486, 555, 606, 642, 708):
-        town_house(draw, rnd, x, rnd.randint(162, 180), rnd.randint(39, 51),
-                   rnd.randint(22, 30), rnd.randint(17, 25), (166, 172, 163, 0.46))
+        ground, width, height, roof = rnd.randint(162, 180), rnd.randint(39, 51), rnd.randint(22, 30), rnd.randint(17, 25)
+        town_house(draw, rnd, x, ground, width, height, roof, (166, 172, 163, 0.46))
+        houses.append((x, width, ground - height - roof))
     town_bell_tower(draw, 124, 177, 18, 65)
     town_bell_tower(draw, 579, 190, 24, 90)
     for x, width, stories in ((25, 66, 2), (95, 41, 1), (183, 53, 2), (238, 71, 2), (352, 49, 1),
                               (406, 61, 2), (485, 55, 1), (535, 77, 2), (662, 43, 1), (709, 53, 2)):
         height = rnd.randint(36, 44) if stories == 2 else rnd.randint(24, 31)
-        town_house(draw, rnd, x, rnd.randint(193, 212), width,
-                   height, rnd.randint(20, 28), (174, 173, 157, 0.21), stories)
+        ground, roof = rnd.randint(193, 212), rnd.randint(20, 28)
+        town_house(draw, rnd, x, ground, width, height, roof, (174, 173, 157, 0.21), stories)
+        houses.append((x, width, ground - height - roof))
     town_layer(mid, name, 'mid')
+    town_fire_sites(houses, name, mid)
+
+
+def town_fire_sites(houses, name, mid):
+    """불이 붙을 자리: 집마다 지붕 뒤 하나, 이웃한 집 사이 골목 하나. 크기는 집 크기를 따라 제각각.
+    게임은 이 자리에 가까운 배경 층 바로 뒤에서 불을 그린다 (불 아랫부분은 앞의 지붕에 가린다).
+    값: [x, 그림 바닥에서 불 밑동까지 높이, 불 키] (게임 픽셀 = 원본 × SCALE)"""
+    rnd = random.Random(77)
+    sites = []
+    for x, width, ridge in houses:
+        cx = x + width * rnd.uniform(0.3, 0.7)
+        sites.append([cx, ridge + rnd.uniform(4, 9), width * rnd.uniform(0.45, 0.85)])
+    ordered = sorted(houses)
+    for (x1, w1, r1), (x2, w2, r2) in zip(ordered, ordered[1:]):
+        gap = (x1 + w1 + x2) / 2
+        if x2 - (x1 + w1) > -12:            # 지붕 사이가 벌어진 골목: 낮은 데서 큰 불이 솟는다
+            sites.append([gap, max(r1, r2) + rnd.uniform(8, 16), rnd.uniform(26, 44)])
+    sites.sort()
+    # 불 밑동은 그 폭 안의 모든 열에서 앞 그림(불투명)에 가려지는 깊이까지 내린다 (밑동이 보이면 안 된다)
+    alpha = mid.getchannel('A').load()
+    top = []
+    for x in range(TOWN_W):
+        y = 0
+        while y < TOWN_H and alpha[x, y] < 200:
+            y += 1
+        top.append(y)
+    for site in sites:
+        x, base, size = site
+        cols = range(max(0, int(x - size * 0.45)), min(TOWN_W, int(x + size * 0.45) + 1))
+        site[1] = max(base, max(top[c] for c in cols) + 4)
+    data = [[round(x * SCALE), round((TOWN_H - base) * SCALE), round(size * SCALE)] for x, base, size in sites]
+    with open(os.path.join(OUT, f'fire_sites_{name}.json'), 'w') as f:
+        json.dump({'width': TOWN_W * SCALE, 'sites': data}, f)
+    print(f'fire_sites_{name}.json', len(data))
 
 
 def town_beam():
@@ -732,3 +841,5 @@ if __name__ == '__main__':
     flare_column()
     ending_wall()
     town_fire()
+    town_fire_haze()
+    town_smoke()

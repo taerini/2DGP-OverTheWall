@@ -1,4 +1,5 @@
 """구간별 배경 레이어(하늘 → 먼 배경 → 중간 배경 → 안개), 길과 와이어 지점, 떠다니는 입자."""
+import json
 import math
 import os
 import random
@@ -50,6 +51,9 @@ class Background:
         self.ending = False
         self.fire_origin = None
         self.fire_time = 0.0
+        self.fire_front = None       # 이 x 보다 왼쪽은 아직 불타지 않는다 (초대형 거인이 지나간 곳만 탄다)
+        self.fire_lit = {}           # 불붙는 자리 → 불붙은 때 (자리마다 붙은 뒤 서서히 커진다)
+        self.fire_sites = None       # 시가지 배경의 불 자리 (그림 폭, [x, 바닥에서 높이, 불 키])
         self.mid = [px(f"mid_px_{z['bg']}.png") for z in ZONES]
         self.streets = {}
         for i, zone in enumerate(ZONES):
@@ -164,36 +168,99 @@ class Background:
     def ignite_town(self, x):
         self.fire_origin, self.fire_time = x, 0.0
 
-    def draw_town_fire(self):
-        camera.screen_scale()
+    def burn_behind(self, x):
+        """초대형 거인이 지나간 자리(x 오른쪽)까지 불길을 넓힌다."""
+        if self.fire_origin is None:
+            self.ignite_town(x)
+        self.fire_front = x if self.fire_front is None else min(self.fire_front, x)
+
+    def fire_heat(self):
+        """화면 x(창 픽셀) → 그 자리가 타는 정도 0~1. 변신한 곳에서 번지고, 초대형이 지나간 곳만 탄다."""
         origin, _ = camera.to_window(self.fire_origin, 0)
         spread = (230 + self.fire_time * 1180) * camera.zoom
         softness = max(88, 580 * camera.zoom)
         strength = min(1.0, self.fire_time / 0.65)
+        # 왼쪽 끝: 변신 때 붙은 불은 변신한 자리 둘레(FIRE_START_RADIUS)까지만 번지고 남는다.
+        # 그보다 왼쪽은 초대형이 걸어 지나간 곳(fire_front)만 탄다. 한 번 탄 곳은 꺼지지 않는다
+        left = self.fire_origin - FIRE_START_RADIUS
+        if self.fire_front is not None:
+            left = min(left, self.fire_front)
+        front = camera.to_window(left, 0)[0]
+
+        def heat(x):
+            k = strength * camera.smooth((spread - abs(x - origin)) / softness)
+            return k * camera.smooth((x - front) / softness + 0.5)
+        return heat
+
+    def draw_town_fire(self):
+        """불탄 자리 하늘까지 붉게: 땅 쪽은 진한 불빛, 위로 갈수록 연기 낀 검붉은 색 (불길과 연기는 가까운 배경 뒤에서 그린다)."""
+        camera.screen_scale()
+        heat_at = self.fire_heat()
+        bands = 8
         for x in range(0, SCREEN_W, 20):
-            heat = strength * camera.smooth((spread - abs(x + 10 - origin)) / softness)
-            if heat > 0:
-                render.rect(x, 0, x + 20, SCREEN_H, (87, 26, 19), 122 * heat)
-        img = render.image('town_fire_px.png', pixel=True)
-        fog = render.image('puff.png')
-        depth_zoom = camera.layer_zoom(MID_DEPTH)
-        offset = camera.x * MID_P
-        first = int(offset // 117)
-        for n in range(first - 1, first + int(SCREEN_W / (117 * depth_zoom)) + 2):
-            x = (n * 117 - offset + (n * 47 % 53)) * depth_zoom
-            heat = strength * camera.smooth((spread - abs(x - origin)) / softness)
+            heat = heat_at(x + 10)
             if heat <= 0:
                 continue
-            y = (130 + n * 19 % 95 - camera.y * MID_DEPTH) * depth_zoom
-            if y < -90:
-                continue
-            render.tint(fog, (70, 44, 47), 0.45 * heat)
-            fog.draw(x + 16, y + 95, 126 * depth_zoom, 240 * depth_zoom)
-            frame = int(self.fire_time * 9 + n * 3) % 4
-            img.opacify(0.77 * heat)
-            img.clip_draw(frame * 48, 0, 48, 48, x, y, 98 * depth_zoom, 105 * depth_zoom)
+            for k in range(bands):
+                t = k / bands                  # 0 = 땅, 1 = 하늘 꼭대기
+                a = heat * (FIRE_SKY_TINT + 70 * (1 - t) ** 2)
+                color = tuple(round(lo + (hi - lo) * t) for lo, hi in zip((128, 40, 16), (92, 40, 34)))
+                render.rect(x, SCREEN_H * k / bands, x + 20, SCREEN_H * (k + 1) / bands, color, a)
+
+    def draw_town_fire_behind(self, alpha, y, depth):
+        """시가지 가까운 배경 바로 뒤: 집 지붕 뒤와 골목에서 불길이 솟고 검은 연기가 오른다.
+        자리마다 초대형이 지나간 때 작게 붙어 서서히 커진다. 아랫부분은 앞의 지붕에 가린다."""
+        if self.fire_origin is None or self.fire_sites is None or alpha <= 0.01:
+            return
+        heat_at = self.fire_heat()
+        s = camera.layer_zoom(depth)
+        camera.world_scale(s)
+        b = SCREEN_H * (1 - 1 / s) - camera.y * depth
+        img = render.image('town_fire_haze_px.png', pixel=True)
+        smoke = render.image('town_smoke_px.png', pixel=True)
+        scw = smoke.w // FIRE_SMOKE_FRAMES
+        fog = render.image('puff.png')
+        width, sites = self.fire_sites
+        cw, chh = img.w // FIRE_HAZE_FRAMES, img.h
+        first = int((camera.x * MID_P) // width) - 1
+        for rep in range(first, first + int(SCREEN_W / s / width) + 3):
+            base_x = rep * width - camera.x * MID_P
+            for i, (sx, sy, size) in enumerate(sites):
+                x = base_x + sx
+                if not -200 < x < SCREEN_W / s + 200:
+                    continue
+                heat = heat_at(x * s)
+                key = (rep, i)
+                lit = self.fire_lit.get(key)
+                if lit is None:
+                    if heat <= 0.05:
+                        continue
+                    # 처음 보는 자리: 불길 앞머리 근처면 지금 막 붙고, 한참 뒤쪽이면 이미 다 번진 불
+                    lit = self.fire_lit[key] = self.time - (FIRE_GROW if heat > 0.95 else 0.0)
+                h = (i * 7919 + rep * 104729) % 1000 / 1000
+                grow = camera.smooth((self.time - lit) / (FIRE_GROW * (0.7 + 0.6 * h))) * max(heat, 0.35)
+                if grow <= 0.01:
+                    continue
+                base = y + b + sy
+                # 뒤에서 비치는 불빛
+                render.tint(fog, (214, 110, 58), 0.30 * grow * alpha)
+                fog.draw(x, base + size * 0.3, size * 2.2, size * 1.4)
+                # 연기 기둥: 무늬가 위로 흘러가며 피어오르고, 위로 갈수록 넓게 퍼져 바람에 눕는다 (자리 셋 중 둘만)
+                if h > 0.3:
+                    sframe = int(self.time * FIRE_SMOKE_FPS + i * 5) % FIRE_SMOKE_FRAMES
+                    sw = size * (1.6 + 0.8 * h) * (0.6 + 0.4 * grow)
+                    sh = sw * smoke.h / scw
+                    smoke.opacify(min(1.0, 0.9 * grow * alpha))
+                    smoke.clip_draw(sframe * scw, 0, scw, smoke.h, x + sw * 0.12, base + sh / 2 - sw * 0.2, sw, sh)
+                # 불길: 배경과 같은 크기의 픽셀, 자리마다 깜빡이는 빠르기가 다르다
+                frame = int(self.time * (6 + 4 * h) + i * 2) % FIRE_HAZE_FRAMES
+                w = size * grow * (0.9 + 0.1 * math.sin(self.time * 3 + i))   # 불 너비 = 자리 크기, 조금씩 숨 쉰다
+                ht = w * chh / cw
+                img.opacify(alpha)
+                img.clip_draw(frame * cw, 0, cw, chh, x, base + ht / 2 - ht * 0.12, w, ht)   # 밑동은 앞 지붕 뒤에 묻는다
         render.untint(fog)
         img.opacify(1.0)
+        smoke.opacify(1.0)
 
     def enter_armor_town(self):
         bg = ARMOR_TOWN['bg']
