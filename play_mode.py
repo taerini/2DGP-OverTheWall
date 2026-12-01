@@ -628,7 +628,8 @@ def update():
             end_t = 2.0
             camera.shake(1.0)
             result_mode.set_result(False, kills, upgrades_taken, play_time)
-        elif pending_upgrades > 0 and not camera.shots and not demo.ON and not getattr(stage, 'female_defeated', False):
+        elif (pending_upgrades > 0 and not camera.shots and not demo.ON and not player.riding
+              and not getattr(stage, 'female_defeated', False)):
             pending_upgrades -= 1
             upgrades_taken += 1
             game_framework.push_mode(upgrade_mode)

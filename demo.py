@@ -44,7 +44,6 @@ def play(pm):
             boss_play(pm)
         return
     p = pm.player
-    pm.pending_upgrades = 0
     p.max_hp = p.hp = 1e9
     if not stage1.started:                       # 성문을 나오면 숲 입구로 옮긴다
         p.x = ZONE_W
@@ -103,7 +102,6 @@ def boss_play(pm):
     import boss_stage
     p = pm.player
     pm.win_mouse = None
-    pm.pending_upgrades = 0
     p.max_hp = p.hp = 1e9
     p.move_dir = 1
     dt = 1 / 60
