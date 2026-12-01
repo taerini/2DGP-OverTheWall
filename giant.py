@@ -940,7 +940,7 @@ class Giant:
             hx, hy = self.x + self.dir * self.size * 0.05, self.y + self.size * 0.95
             for i in range(3):                       # 화면이 원 모양으로 일렁이며 넓게 퍼진다
                 ripple.add(hx, hy, 1500 + i * 150, 1.4, 18.0 - i * 4, 100.0, i * 0.28)
-            sound.sfx_at('giant_attack', self.x)
+            sound.sfx_at('female_titan_roar', self.x)
             p = play_mode.player
             if abs(p.x - self.x) < ROAR_PUSH_R and not p.held and not p.dead:
                 p.push_away(self.x, 520.0)
@@ -1197,8 +1197,9 @@ class Giant:
                 self.running, self.idle = False, True
         self.x = next_x
         self.footstep(speed * dt)
-        if self.x > FORTRESS_X:
-            self.x, self.dir = FORTRESS_X, -1
+        right = map_data.world_right() - (MAP_W - FORTRESS_X)
+        if self.x > right:
+            self.x, self.dir = right, -1
         stop = WALL_X + self.size * 0.14 + 6
         if self.lane == 0 and self.x <= stop:
             self.x = stop
@@ -1388,7 +1389,7 @@ class Giant:
         count = CUT_ROCK_COUNT if cinematic else BEAST_ROCKS_PER_THROW
         for i in range(count):         # 첫 바위는 노린 자리, 나머지는 그 둘레에 흩뿌린다
             ox = 0.0 if i == 0 else random.uniform(-ROCK_SPREAD, ROCK_SPREAD)
-            x = max(WALL_X, min(MAP_W, tx + ox))
+            x = max(WALL_X, min(map_data.world_right(), tx + ox))
             preferred = None if i > 0 else (0 if cinematic else target.floor())
             lane = rock_landing_lane(x, preferred)
             ly = LANE_Y[lane]

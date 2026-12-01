@@ -40,7 +40,8 @@ def build():
     town = next((i for i, zone in enumerate(ZONES) if zone['bg'] == BEAST_TOWN['bg']), None)
     if town is not None:
         start = ZONE_STARTS[town]
-        space_beast_anchors(start, start + BEAST_SHOW_X + BEAST_AFTER_SHOW - BEAST_CLEAR)
+        if math.isfinite(start):
+            space_beast_anchors(start, start + BEAST_SHOW_X + BEAST_AFTER_SHOW - BEAST_CLEAR)
     for i in range(FLOORS, FLOORS_MAX):      # 높은 층: 평소에는 길이 없다 (초대형 구간에서 계단을 깐다)
         lanes.append([])
         anchors.append([])
@@ -53,8 +54,10 @@ def segment_at(lane, x):
     return None
 
 
-def approach_spawn(x, preferred_lane, *, other_lanes=(), skip=(), limit=MAP_W):
+def approach_spawn(x, preferred_lane, *, other_lanes=(), skip=(), limit=None):
     """화면 밖 x 부터 선호하는 층에서 거인이 출발할 발판을 찾는다."""
+    if limit is None:
+        limit = world_right()
     for lane in (*range(preferred_lane, -1, -1), *other_lanes):
         if lane in skip:
             continue
@@ -134,49 +137,119 @@ def tall():
     return top_floor() >= FLOORS
 
 
-def add_stairs(x1, x2, zone):
-    """x1~x2 에 초대형 거인 앞 계단을 깐다. 높은 층(FLOORS~)은 위로 갈수록 오른쪽(보스 쪽)에서 시작하고,
-    그 아래 평소 층(1~FLOORS-1)도 이 구간에 길이 없으면 채워서 땅에서 꼭대기까지 끊기지 않게 오른다."""
-    rnd = random.Random(int(x1))
+def world_right():
+    return lanes[0][0][1]
+
+
+def extend_forest(right):
+    """기존 숲을 건드리지 않고 오른쪽에 같은 간격의 발판과 나무를 잇는다."""
+    old_right = world_right()
+    rnd = random.Random(round(old_right))
+    lanes[0][0] = (lanes[0][0][0], right)
+    for floor in range(FLOORS):
+        if floor == 0:
+            new_spans = [(old_right, right)]
+        else:
+            new_spans = []
+            x = lanes[floor][-1][1] + rnd.uniform(150, 300)
+            end = right - (MAP_W - FORTRESS_X) - 120
+            while x < end - 300:
+                stop = min(end, x + rnd.uniform(520, 1250))
+                new_spans.append((x, stop))
+                x = stop + rnd.uniform(150, 300)
+            lanes[floor].extend(new_spans)
+        for left, stop in new_spans:
+            x = left + rnd.uniform(60, 150)
+            while x < stop - 40:
+                zone = zone_of(x)
+                anchors[floor].append((x, LANE_Y[floor], zone))
+                x += rnd.uniform(*ZONES[zone]['gap'])
+
+
+def extend_city(left, right):
+    """기존 도시 발판 사이의 간격은 두고, 양 끝에 부족한 발판을 이어 깐다."""
+    ground_left, ground_right = lanes[0][0]
+    lanes[0][0] = (ground_left, max(ground_right, right))
+    anchors[0].extend((x, LANE_Y[0], zone_of(x))
+                      for x in range(round(max(left, ground_right)) + 150, round(right) - 60, 680))
+    for floor in range(1, FLOORS):
+        row = lanes[floor]
+        city = [(a, b) for a, b in row if a < right and b > left]
+        missing = [(left, right)]
+        if city:
+            missing = [(left, city[0][0] - 120), (city[-1][1] + 120, right)]
+        for start, end in missing:
+            x = start
+            while x < end:
+                stop = min(end, x + 790 + (floor * 79) % 180)
+                row.append((x, stop))
+                if end - stop <= 170:
+                    row[-1] = (x, end)
+                    break
+                x = stop + 120
+        row.sort()
+    for floor in range(FLOORS):
+        for a, b in lanes[floor]:
+            start, end = max(left, a), min(right, b)
+            if end - start < 95:
+                continue
+            if not any(start <= x <= end for x, _, _ in anchors[floor]):
+                if floor == 0:
+                    sites = range(round(start) + 150, round(end) - 60, 680)
+                else:
+                    sites = (start + min(100, (end - start) / 2), end - min(75, (end - start) / 2))
+                anchors[floor].extend((x, LANE_Y[floor], zone_of(x)) for x in set(sites))
+        anchors[floor].sort()
+
+
+_high = None      # 위층(초대형 구간)을 깔 수 있는 x 범위 (왼쪽, 오른쪽)
+
+
+def raise_city(left, right):
+    """도시 입구부터 끝까지 아랫길을 이어 두고, 위층을 12층(FLOORS_MAX)까지 연다.
+    위층은 화면 둘레에만 깔고(raise_near), 같은 자리에는 늘 같은 발판이 나온다."""
+    global _high
     clear_stairs()
-    for i in range(1, FLOORS_MAX):
-        k = max(0.0, (i - FLOORS) / (FLOORS_MAX - FLOORS))
-        x = x1 + (x2 - x1) * 0.35 * k + rnd.uniform(0, 120)
-        while x < x2 - 200:
-            length = rnd.uniform(420, 800)
-            e = min(x2, x + length)
-            if i >= FLOORS or not any(a < e and b > x for a, b in lanes[i]):   # 평소 층은 빈 곳만
-                seg = (x, e)
-                lanes[i].append(seg)
-                added.append((i, seg))
-                ax = x + rnd.uniform(60, 140)
-                while ax < e - 40:
-                    a = (ax, LANE_Y[i], zone)
-                    anchors[i].append(a)
-                    added_anchors.append((i, a))
-                    ax += rnd.uniform(260, 420)
-            x = e + rnd.uniform(180, 320)
-        if i >= FLOORS:                               # 높은 층: 마지막 발판은 보스 바로 앞(x2)까지 이어 목덜미에 칼이 닿게
-            mine = [seg for j, seg in added if j == i]
-            if mine and mine[-1][1] < x2:
-                last = mine[-1]
-                lanes[i][lanes[i].index(last)] = (last[0], x2)
-                added[added.index((i, last))] = (i, (last[0], x2))
+    extend_city(left, right)
+    _high = (left, right)
 
 
-added = []            # 계단으로 더한 길 (층, (x1, x2))
-added_anchors = []    # 계단으로 더한 와이어 거는 곳 (층, 자리)
+def high_segments(floor, a, b):
+    """floor 층의 a~b 사이 발판. 층마다 주기와 시작점이 달라 구멍이 엇갈린다 (구멍으로 떨어져 내려간다)."""
+    lo, hi = _high
+    period = HIGH_LANE_PERIOD + (floor * 53) % 240
+    off = lo + (floor * 397) % period
+    k = math.floor((max(a, lo) - off) / period)
+    while True:
+        s = off + k * period
+        e = s + period - HIGH_LANE_GAP
+        if s > min(b, hi):
+            return
+        s, e = max(s, lo), min(e, hi)
+        if e - s >= 160:
+            yield s, e
+        k += 1
+
+
+def raise_near(a, b):
+    """a~b 에만 위층 발판과 와이어 거는 곳을 깐다. 그 밖은 화면에 안 보이니 비워 둔다."""
+    if _high is None:
+        return
+    for floor in range(FLOORS, FLOORS_MAX):
+        segs = list(high_segments(floor, a, b))
+        lanes[floor][:] = segs
+        row = []
+        for s, e in segs:
+            first = math.ceil((s + 70 - 58 * (floor % 4)) / 345)
+            for n in range(first, math.floor((e - 35 - 58 * (floor % 4)) / 345) + 1):
+                x = n * 345 + 58 * (floor % 4)
+                row.append((x, LANE_Y[floor], zone_of(x)))
+        anchors[floor][:] = row
 
 
 def clear_stairs():
-    for i, seg in added:
-        if seg in lanes[i]:
-            lanes[i].remove(seg)
-    for i, a in added_anchors:
-        if a in anchors[i]:
-            anchors[i].remove(a)
-    added.clear()
-    added_anchors.clear()
+    global _high
+    _high = None
     for i in range(FLOORS, FLOORS_MAX):
         lanes[i].clear()
         anchors[i].clear()
@@ -244,11 +317,15 @@ def add_sparse_anchors(from_x, keep_out=None):
             anchors[i].append((x, LANE_Y[i], zone_of(x)))
 
 
-def space_beast_anchors(start, end):
+def space_beast_anchors(start, end, *, rebuild_ground=False):
     """시간시나의 공중 발판에 기둥을 최대 두 개씩, 같은 층에서 간격을 두고 놓는다."""
     # 숲의 나무와 마을의 기둥 사이, 그리고 보스 근처는 미리 비워 둔다.
     anchors[0][:] = [point for point in anchors[0] if point[0] < end
                      and (start == 0 or abs(point[0] - start) >= BEAST_GROUND_ENTRY_GAP)]
+    if rebuild_ground:
+        anchors[0][:] = [point for point in anchors[0] if point[0] < start]
+        first = math.ceil(start + BEAST_GROUND_ENTRY_GAP)
+        anchors[0].extend((x, LANE_Y[0], zone_of(x)) for x in range(first, int(end), 680))
     for i in range(1, FLOORS):
         row = [point for point in anchors[i] if point[0] < start]
         last = start - BEAST_ANCHOR_SPACE

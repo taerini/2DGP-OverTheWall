@@ -55,7 +55,7 @@ class Background:
         for i, zone in enumerate(ZONES):
             bg = zone['bg']
             if zone.get('street') and bg not in self.streets:
-                self.streets[bg] = (px(f'street_px_{bg}.png'), ZONE_STARTS[i])
+                self.streets[bg] = (px(f'street_px_{bg}.png'), i)
         # 와이어 지점 나무: 종류별 그림이 있으면(prop_px_이름_0.png …) 나무마다 섞어 쓴다
         self.prop_img = []
         for z in ZONES:
@@ -256,10 +256,13 @@ class Background:
                           weight=lambda sx: sand_weight(camera.x + sx / camera.zoom))
             else:
                 self.tile(self.mid[z], MID_P, -40, 0.0 if ZONES[z].get('hide_mid') else w * self.mid_k, MID_DEPTH)
-        for bg, (img, start) in self.streets.items():
+        for bg, (img, zone) in self.streets.items():
             alpha = sum(w for z, w in weights if ZONES[z]['bg'] == bg)
-            self.tile(img, MID_P, -40, alpha * self.mid_k, MID_DEPTH, street_start=start)
-        if self.town_transition:
+            self.tile(img, MID_P, -40, alpha * self.mid_k, MID_DEPTH, street_start=ZONE_STARTS[zone])
+        town = self.town_mix
+        if self.town_left is not None:      # 시가지에서 멀어질수록 걷힌다
+            town *= camera.smooth((cx - self.town_left) / TOWN_FADE + 1)
+        if self.town_transition and town > 0.01:
             sky, far, mid = self.town_transition
             camera.screen_scale()
             sky.opacify(self.town_mix)

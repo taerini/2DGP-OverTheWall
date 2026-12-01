@@ -129,6 +129,9 @@ FOREST_FEMALE_LEAD = 490.0    # 여성형이 달려와 멈추는 곳과 주인�
 FOREST_FEMALE_ENTRY_SPEED = 700.0  # 등장 장면에서 오른쪽에서 달려오는 속도
 FOREST_FEMALE_ENTRY_PAD = 48.0     # 화면 오른쪽 밖의 여유 거리
 FOREST_FEMALE_CLEAR = (650.0, 2300.0)  # 여성형 등장 지점 앞뒤의 일반 거인 배치 제외 거리
+FOREST_EXTEND_MARGIN = 2200.0  # 화면에 땅 끝이 닿기 전에 숲을 이어 깐다
+FOREST_EXTEND_CHUNK = 6000.0
+FOREST_EXIT_CLEARANCE = 650.0  # 전투가 길어졌을 때 격파 지점 앞에 남겨 두는 숲
 FOREST_ROAR_REINFORCEMENTS = (
     ('normal', 0), ('normal', 3), ('erratic', 1),
     ('normal', 4), ('normal', 2), ('erratic', 2),
@@ -266,7 +269,7 @@ BEAST_TOWN = dict(ALL_ZONES[3], name='시간시나 구', bg='beast_town', street
                   prop='town_beam', gap=(600, 790), kind='normal', crowd=0.8)
 ARMOR_TOWN = dict(ALL_ZONES[3], name='시간시나 구', bg='armor_town', prop='town_beam', kind='normal')
 ZONES = [ALL_ZONES[i] for i in ZONE_PICK] + [BEAST_TOWN]
-ZONE_STARTS = (0.0, float(ZONE_W), SHIGANSHINA_START)
+ZONE_STARTS = [0.0, float(ZONE_W), SHIGANSHINA_START]
 WALL_X = 150                 # 우리 벽 오른쪽 면
 WALL_HEIGHT = 720            # 성벽 스프라이트의 난간 꼭대기
 WALL_VIEW_MARGIN = 20       # 감시 화면과 위·오른쪽 화면 가장자리 사이 간격

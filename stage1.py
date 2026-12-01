@@ -1,15 +1,14 @@
-"""1판: 제57회 벽 외 조사 (docs/게임 구상.md 8장).
+"""1판: 벽 외 조사 (docs/게임 구상.md 8장).
 
 벽 밖 들판(와이어 익히기) → 거대수의 숲(여성형 거인과 전투).
 - 거인화는 막혀 있다: E 를 누르면 "참아라. 우리를 믿어라."
 - 처음 몇 가지 조작은 화면 아래 안내로 알려 준다.
-- 신호탄: 먼 배경에서 연기가 오른다. 초록 = 0~1마리, 빨강 = 3마리 이상, 검정 = 기행종.
+- 신호탄: 첫 들판의 먼 배경에서 연기가 오른다. 초록 = 0~1마리, 빨강 = 3마리 이상, 검정 = 기행종.
 - 숲 안에서 여성형을 쓰러뜨린 뒤 오른쪽으로 달려 시간시나 구까지 이어진다.
 - 여성형이 포효하면 에렌 뒤쪽에서 소수의 거인이 차례로 달려온다.
 play_mode 가 init / update / draw_world 를 부른다.
 """
 import camera
-import demo
 import map_data
 import play_mode
 import sound
@@ -17,7 +16,7 @@ from config import *
 
 allow_levi = False       # 1판 소환 카드에는 미카사만 나온다
 HINTS = [                # (조건 이름, 안내) 차례로 하나씩 보여 준다
-    ('start', 'A/D로 이동 · 나무에 좌클릭하면 와이어를 건다'),
+    ('start', 'A/D로 이동 · 좌클릭하면 와이어 이동'),
     ('wired', '우클릭 또는 Q로 베기 · 목덜미 높이에서 베면 큰 피해'),
     ('killed', '와이어 가스는 길에 놓인 보급통을 주워 채운다'),
 ]
@@ -31,7 +30,6 @@ roar_next = None
 roar_timer = 0.0
 forecast_t = 0.0
 last_forecast = None
-roar_flare = None
 hint_i = 0
 hint_flags = set()
 started = False
@@ -48,14 +46,14 @@ def prepare_after_female():
 
 def init():
     global female, mikasa_unlocked, spawn_paused, roar_next, roar_timer, hint_i, started
-    global forecast_t, last_forecast, roar_flare
+    global forecast_t, last_forecast
     global female_defeated, after_female_requested
     female = None
     female_defeated = False
     mikasa_unlocked = False
     spawn_paused = False
     roar_next, roar_timer = None, 0.0
-    forecast_t, last_forecast, roar_flare = 0.0, None, None
+    forecast_t, last_forecast = 0.0, None
     hint_i, started = 0, False
     hint_flags.clear()
     play_mode.player.titan_locked = True        # 1판은 거인화를 쓰지 않는다 (리바이 반의 명령)
@@ -65,6 +63,7 @@ def init():
     if after_female_requested:
         after_female_requested = False
         started = mikasa_unlocked = spawn_paused = female_defeated = True
+        open_city(SHIGANSHINA_START)
         hint_i = len(HINTS)
         p = play_mode.player
         p.x = FOREST_FEMALE_X + FOREST_FEMALE_LEAD
@@ -87,27 +86,51 @@ def update(dt):
     if not started:                             # 성문을 나와 조작이 시작될 때
         started = True
         hint_flags.add('start')
-        play_mode.hud.show_banner('제57회 벽 외 조사', '850년 · 벽 밖 들판')
+        play_mode.hud.show_banner('벽 외 조사', '850년 · 벽 밖 들판')
     update_hints(p)
     if p.dead or play_mode.end_t is not None:
         return
-    update_flares(dt)
+    update_flares(dt, p.x)
     if not mikasa_unlocked and p.x >= MIKASA_CARD_X:
         mikasa_unlocked = True
-        if not demo.ON:
+        if not play_mode.demo.ON:
             play_mode.pending_upgrades = max(1, play_mode.pending_upgrades)
     if female is not None and not female.alive() and not female_defeated:
         female_defeated = True
+        last_forest_x = max(p.x, female.x, play_mode.farthest_x, camera.center_x())
+        open_city(max(SHIGANSHINA_START, last_forest_x + FOREST_EXIT_CLEARANCE))
         play_mode.hud.show_banner('여성형 거인 격파', '오른쪽으로 계속 이동해 시간시나 구에 들어가자')
     if female_defeated:
-        if p.x >= SHIGANSHINA_START:
+        if p.x >= ZONE_STARTS[2]:
             import boss_stage
             boss_stage.enter_shiganshina()
     elif female is None:
         if p.x >= FOREST_FEMALE_X:
             spawn_female(p)
     else:
+        if max(p.x, female.x) + FOREST_EXTEND_MARGIN >= map_data.world_right():
+            right = map_data.world_right() + FOREST_EXTEND_CHUNK
+            map_data.extend_forest(right)
+            extend_playable(right)
         update_roar_reinforcements(dt, p)
+
+
+def extend_playable(right):
+    p = play_mode.player
+    left, current_right = p.move_bounds
+    p.move_bounds = (left, max(current_right, right - (MAP_W - FORTRESS_X) - 8))
+    camera.right_edge = max(camera.right_edge, right)
+
+
+def open_city(start):
+    """도시 입구와 짐승 거인전의 길이를 함께 옮긴다."""
+    ZONE_STARTS[2] = start
+    right = max(map_data.world_right(), MAP_W + start - SHIGANSHINA_START)
+    if right > map_data.world_right():
+        map_data.extend_city(start, right)
+    extend_playable(right)
+    end = start + BEAST_SHOW_X + BEAST_AFTER_SHOW - BEAST_CLEAR
+    map_data.space_beast_anchors(start, end, rebuild_ground=True)
 
 
 def ambient_spawn_allowed(x):
@@ -117,13 +140,13 @@ def ambient_spawn_allowed(x):
 
 def on_giant_roar(giant):
     """뒤에 남은 거인을 부르고 오른쪽의 새 증원을 예약한다."""
-    global roar_next, roar_timer, roar_flare
+    global roar_next, roar_timer
     if giant is not female:
         return False
     if roar_next is None:
         roar_next, roar_timer = 0, 0.0
         p = play_mode.player
-        called = []
+        called = False
         for other in play_mode.giants():
             if other is giant or other.boss or not other.alive() or other.x >= p.x:
                 continue
@@ -131,8 +154,7 @@ def on_giant_roar(giant):
                 other.state = 'walk'
                 other.guard_t = 0.0
             other.rally_to(max(other.x, p.x - 120), until_arrival=True)
-            called.append(other.kind)
-        roar_flare = flare_color([*called, *(kind for kind, _ in FOREST_ROAR_REINFORCEMENTS)])
+            called = True
         message = '놓친 거인들과 새 거인들이 양쪽에서 달려온다!' if called else '오른쪽에서 새 거인들이 달려온다!'
         play_mode.hud.show_message(message, 2.5)
     return True
@@ -146,7 +168,7 @@ def update_roar_reinforcements(dt, p):
     if roar_timer > 0:
         return
     x = max(camera.x + camera.view_w(), p.x) + FOREST_ROAR_SPAWN_PAD
-    if x >= MAP_W:
+    if x >= map_data.world_right():
         return
     kind, preferred_lane = FOREST_ROAR_REINFORCEMENTS[roar_next]
     x, lane = map_data.approach_spawn(x, preferred_lane)
@@ -178,11 +200,13 @@ def flare_color(kinds):
         return 'red'
 
 
-def update_flares(dt):
-    """화면 오른쪽에 배치된 거인과 예약된 포효 증원으로 신호를 고른다."""
-    global forecast_t, last_forecast, roar_flare
-    if roar_flare and play_mode.background.launch_flare(roar_flare):
-        roar_flare = None
+def update_flares(dt, player_x):
+    """첫 들판에서 화면 오른쪽의 거인 배치를 알린다."""
+    global forecast_t, last_forecast
+    if not WALL_X < player_x < ZONE_W:
+        play_mode.background.flares.clear()
+        forecast_t, last_forecast = 0.0, None
+        return
     if female is not None or female_defeated:
         return
     forecast_t -= dt

@@ -143,6 +143,7 @@ def reset():
     """처음(1판)으로: 구간과 판 규칙을 되돌린다"""
     import config
     config.ZONE_SHIFT = 0.0
+    ZONE_STARTS[2] = math.inf  # 여성형을 쓰러뜨릴 때까지 숲이 이어진다
     import stage1
     ZONES[:] = [dict(z) for z in ORIGINAL]
     map_data.restore_upper()
@@ -154,7 +155,7 @@ def enter_shiganshina():
     global mode
     mode = 'beast'
     play_mode.stage = __import__(__name__)
-    init(SHIGANSHINA_START)
+    init(ZONE_STARTS[2])
     spawn_preset_giants()
 
 
@@ -334,7 +335,7 @@ def update_horde(p, dt):
     if active >= BEAST_ACTIVE_GUARDS or not horde_reserve or guard_delay > 0:
         return
     start = camera.x + camera.view_w() + BEAST_GROUP_LEAD
-    direction, limit = -1, FORTRESS_X
+    direction, limit = -1, map_data.world_right() - (MAP_W - FORTRESS_X)
     if start > limit:
         start, direction, limit = camera.x - BEAST_GROUP_LEAD, 1, camera.x - 64
     preferred = (2 + len(horde)) % FLOORS
@@ -388,7 +389,7 @@ def update_barrage(dt, p):
             offset = max(near, min(far, target.vx * flight))
         else:
             offset = random.uniform(*BARRAGE_SPREAD)
-        tx = max(WALL_X, min(MAP_W, (target.x if i == 0 else p.x) + offset))
+        tx = max(WALL_X, min(map_data.world_right(), (target.x if i == 0 else p.x) + offset))
         lane = rock_landing_lane(tx, target.floor() if i == 0 else None)
         r = Rock(sx + random.uniform(0, 300), SCREEN_H + random.uniform(60, 260), tx, LANE_Y[lane],
                  size=BEAST_ROCK_SIZE, flight=flight, lane=lane, hit_allies=True)
