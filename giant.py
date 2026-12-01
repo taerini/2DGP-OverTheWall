@@ -700,7 +700,7 @@ class Giant:
             duration = DEATH_FRAME * (self.sh.frames['death'] - 1)
         ratio, limit = GIANT_COLLAPSE_SINK
         settle = max(0.0, min(1.0, (self.state_t / duration - 0.65) / 0.35))
-        return min(limit, self.size * ratio) * settle
+        return (min(limit, self.size * ratio) + (BEAST_DEATH_SINK if self.kind == 'thrower' else 0)) * settle
 
     def explode(self, radius, n=1):
         cx, cy = self.x, self.y + self.size * 0.5
@@ -801,6 +801,8 @@ class Giant:
         elif self.state == 'swat':
             self.update_swat()
         elif self.state == 'throw':
+            if self.throw_target is None and not self.grabbed and not camera.in_shot() and self.try_beast_sweep():
+                return
             if self.state_t < THROW_RELEASE and not self.grabbed:
                 self.grabbed = True
                 self.throw_rock()
@@ -1193,6 +1195,8 @@ class Giant:
             self.throw_cd -= dt
             p = play_mode.player
             self.dir = 1 if p.x > self.x else -1
+            if not camera.in_shot() and self.try_beast_sweep():
+                return
             throw_r = BEAST_THROW_R if self.planted else 800   # 판 끝에 선 짐승은 멀리까지 던진다 (멀리서 퍼붓던 바위를 이어받는다)
             if (self.throw_cd <= 0 and not camera.shots and 0 < self.x - p.x <= throw_r
                     and not self.player_in_grab_zone(GRAB_START)):
@@ -1285,12 +1289,24 @@ class Giant:
     def player_in_grab_zone(self, front, extra=0.0):
         return self.in_grab_zone(*play_mode.player.center(), front, extra)
 
+    def try_beast_sweep(self):
+        p = play_mode.player
+        px, py = p.center()
+        reach, low, high = self.grab_zone(GRAB_START)
+        if self.grab_cd > 0 or p.dead or not (abs(px - self.x) < reach and low < py < high):
+            return False
+        self.dir = 1 if px > self.x else -1
+        self.start_grab()
+        return True
+
     def grab_zone(self, front, extra=0.0):
         """휘두르기가 닿는 범위: (앞쪽 거리, 아래 높이, 위 높이).
         보통은 발밑부터 키의 GRAB_HIGH 까지 (목 높이는 안전하다).
         붙잡는 거인은 손이 짧은 대신 얼굴 높이까지 닿고, 손을 뻗기 시작하면 노린 층 한 칸만 잡는다"""
         if self.kind == 'smart':                 # 여성형 거인 돌려차기: 멀리, 높이까지 쓸어 낸다
             return self.size * KICK_FRONT + GRAB_PAD + extra, self.y, self.y + self.size * KICK_HIGH
+        if self.kind == 'thrower':
+            return self.size * front + GRAB_PAD + extra, self.y, self.y + self.size * BEAST_SWEEP_HIGH
         if not self.holder():
             high = self.y + self.size * GRAB_HIGH
             if not self.boss:                    # 크기만큼의 층을 공격한다: 2m 거인은 서 있는 층과 그 위 층까지
@@ -1381,8 +1397,15 @@ class Giant:
             if self.kind == 'smart':
                 self.kick_fx()
             elif self.kind == 'thrower':
-                effect.wind(self.x + self.dir * self.size * 0.3, self.y + self.size * 0.48, self.dir, 4)
-                camera.shake(0.18, 9.0)
+                # 내려찍은 손이 땅을 때린다: 크게 흔들리고 손 앞에서 흙먼지가 터진다
+                hand = self.x + self.dir * self.size * 0.34
+                camera.shake(0.5, 22.0)
+                effect.wind(hand, self.y + self.size * 0.12, self.dir, 5)
+                for _ in range(10):
+                    effect.add(effect.Puff(hand + random.uniform(-60, 120) * self.dir, self.y + random.uniform(0, 40),
+                                           random.choice(((122, 104, 84), (146, 128, 104), (98, 86, 72))),
+                                           random.uniform(140, 260), random.uniform(0.9, 1.5),
+                                           self.dir * random.uniform(60, 260), random.uniform(30, 120), 0.8))
             if self.player_in_grab_zone(GRAB_FRONT, 20):
                 if self.holder() and play_mode.player.grab_by(self):
                     self.state, self.state_t = 'hold', HOLD_TIME

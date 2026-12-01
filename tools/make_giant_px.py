@@ -147,7 +147,7 @@ GIANTS = {
         rows=[
             ('walk',  'walk',   [0, 1, 2, 3, 4, 5, 6, 7]),
             ('grab',  'throw4', [0, 1, 2, 3, 4, 5, 6, 7]),
-            ('sweep', 'sweep',  list(range(10))),
+            ('sweep', 'smash2', list(range(10))),   # 내려찍기: 팔을 머리 위로 치켜들었다가 몸을 숙이며 땅을 찍고 쓴다 (PixelLab 뼈대 동작, 온몸을 한 번에)
             ('kneel', 'kneel',  [0, 1, 2, 3, 4]),
             ('death', 'down',   [0, 1, 2, 3, 4, 6, 7]),
             ('guard', 'idle',   [0, 2]),
