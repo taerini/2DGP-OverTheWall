@@ -72,7 +72,6 @@ WAVES_FADE = 4000          # 바다 소리가 서서히 커지는 시간 (ms)
 WAVES_TIME = 10.0         # 그다음 바다 소리만 들리는 시간. 지나면 '끝'
 SUB_TIME = 4.2            # 자막 한 줄이 떠 있는 시간
 CINEMA_BAR = 96             # 결말: 위아래 검은 띠 높이
-SUB_Y = CINEMA_BAR / 2      # 자막 높이: 아래 검은 띠 한가운데
 SUB_TYPE = 26.0           # 자막이 써지는 빠르기 (초당 글자)
 SEA_AT = WALL_END + 900.0      # 결말: 벽 끝을 지나 이만큼 오면 바닷가 (끝)
 WALL_P = 0.6                   # 벽이 언덕보다 앞이라 언덕보다 조금 빨리 지나간다 (가로 시차)
@@ -83,9 +82,18 @@ COLOSSAL_FIXED_VIEW = True
 COLOSSAL_VIEW_ZOOM = 0.5
 COLOSSAL_VIEW_Y = LANE_Y[0] - LANE_Y[0] / COLOSSAL_VIEW_ZOOM   # 땅이 평소처럼 화면 바닥 바로 위에 온다
 COLOSSAL_OVERVIEW, COLOSSAL_OVERVIEW_Y = 0.36, -175   # 초대형 온몸 보기 (12층 키에 맞춰 머리 위로 약 330 여유)
-# 변신 연출: 다가가기 → 클로즈업(앞모습 → 옆모습) → 넓게 빼기 → 손 깨물기 → 번개 → 초대형
-COLOSSAL_SIDE_AT, COLOSSAL_BITE_AT = 2.00, 3.40
-COLOSSAL_BOLT_AT, COLOSSAL_REVEAL_AT = 4.25, 4.63
+# 변신 연출: 다가가기 → 클로즈업과 대사 → 넓게 빼기 → 손 깨물기 → 번개 → 초대형
+COLOSSAL_APPROACH_TIME, COLOSSAL_CLOSEUP_MOVE, COLOSSAL_CLOSEUP_HOLD = 1.05, 0.72, 5.85
+COLOSSAL_CLOSEUP_END = COLOSSAL_APPROACH_TIME + COLOSSAL_CLOSEUP_MOVE + COLOSSAL_CLOSEUP_HOLD
+COLOSSAL_BITE_AT = COLOSSAL_CLOSEUP_END + 0.63
+COLOSSAL_BOLT_AT, COLOSSAL_REVEAL_AT = COLOSSAL_BITE_AT + 0.85, COLOSSAL_BITE_AT + 1.23
+COLOSSAL_DIALOGUE_START = 1.92
+COLOSSAL_SUB_TYPE = 22.0  # 변신 대사가 써지는 빠르기 (초당 글자)
+COLOSSAL_DIALOGUE = (     # 자막이 끝나는 시각, 대사
+    (4.22, '그래, 이건 누구의 탓도 아닌 어쩔 수 없는거야.'),
+    (5.62, '왜냐면 이 세계는,'),
+    (COLOSSAL_CLOSEUP_END, '이토록 잔혹한 곳이니까'),
+)
 COLOSSAL_WIDE_ZOOM = 0.64      # 다가갈 때와 손을 깨물 때의 넓은 화면
 SOLDIER_CELL_W, SOLDIER_CELL_H, SOLDIER_FEET = 144, 160, 155
 SOLDIER_SCALE = 0.70
@@ -580,8 +588,10 @@ def enter_colossal(armor_x, city_left):
     camera.set_view(FIELD_CAMERA_ZOOM)
     camera.play([
         # 땅은 평소처럼 아래 검은 띠 바로 위에 둔다 (더 내려가면 풀밭 띠가 두껍게 보인다)
-        dict(x=transform_x - 280, zoom=COLOSSAL_WIDE_ZOOM, y=camera.letterbox_floor_y(ground, COLOSSAL_WIDE_ZOOM), move=1.05),
-        dict(x=transform_x, zoom=2.0, y=camera.letterbox_floor_y(ground, 2.0), move=0.72, hold=1.00),     # 클로즈업: 돌아선다
+        dict(x=transform_x - 280, zoom=COLOSSAL_WIDE_ZOOM, y=camera.letterbox_floor_y(ground, COLOSSAL_WIDE_ZOOM),
+             move=COLOSSAL_APPROACH_TIME),
+        dict(x=transform_x, zoom=2.0, y=camera.letterbox_floor_y(ground, 2.0),
+             move=COLOSSAL_CLOSEUP_MOVE, hold=COLOSSAL_CLOSEUP_HOLD),
         dict(x=transform_x, zoom=COLOSSAL_WIDE_ZOOM, y=camera.letterbox_floor_y(ground, COLOSSAL_WIDE_ZOOM),
              move=0.60, hold=0.90),                                   # 넓게 빼고 손을 깨문다
         dict(x=transform_x, zoom=COLOSSAL_OVERVIEW, y=COLOSSAL_OVERVIEW_Y, move=1.30, hold=1.45),   # 번개 → 초대형 온몸
@@ -846,7 +856,7 @@ def draw_world():
         return
     if transform_t < COLOSSAL_REVEAL_AT:
         image = render.image('boss/colossal_soldier.png', pixel=True)
-        frame = 0 if transform_t < COLOSSAL_SIDE_AT else 1
+        frame = 1  # 첫 장면부터 옆모습을 보여 준다
         if transform_t >= COLOSSAL_BITE_AT:
             bite_frames = image.w // SOLDIER_CELL_W - 2
             age = (transform_t - COLOSSAL_BITE_AT) / (COLOSSAL_BOLT_AT - COLOSSAL_BITE_AT)
@@ -859,21 +869,36 @@ def draw_world():
         transform_bolt.draw()
 
 
+def draw_subtitle(who, text, t, duration, type_rate=SUB_TYPE):
+    """영화 자막을 아래 검은 띠 한가운데에 한 글자씩 띄운다."""
+    if not 0 < t < duration:
+        return
+    y = camera.bar_h / 2
+    alpha = min(1.0, t / 0.3, (duration - t) / 0.5)
+    if who:
+        render.text(who, SCREEN_W / 2, y + 34, 16, (255, 220, 170), 'center', alpha=alpha)
+    render.text(text[:int(t * type_rate)], SCREEN_W / 2, y, 22, (245, 242, 236), 'center', alpha=alpha)
+
+
 def draw_hud():
     if mode == 'beast':
         import spear_guide
         spear_guide.draw()
     if mode != 'ending':
-        if mode == 'colossal' and transform_t is None and play_mode.player.has_spear:
-            from armor_stage import draw_spear_hud
-            draw_spear_hud()
+        if mode == 'colossal':
+            if transform_t is not None:
+                start = COLOSSAL_DIALOGUE_START
+                for end, line in COLOSSAL_DIALOGUE:
+                    if transform_t < end:
+                        draw_subtitle('', line, transform_t - start, end - start, COLOSSAL_SUB_TYPE)
+                        break
+                    start = end
+            elif play_mode.player.has_spear:
+                    from armor_stage import draw_spear_hud
+                    draw_spear_hud()
         return
-    if sub is not None and sub[2] < sub[3]:   # 영화 자막: 아래 검은 띠 안에 한 글자씩
-        who, text, t, _ = sub
-        a = min(1.0, t / 0.3, (sub[3] - t) / 0.5)
-        shown_text = text[:int(t * SUB_TYPE)]
-        if who:
-            render.text(who, SCREEN_W / 2, SUB_Y + 34, 16, (255, 220, 170), 'center', alpha=a)
-        render.text(shown_text, SCREEN_W / 2, SUB_Y, 22, (245, 242, 236), 'center', alpha=a)
+    if sub is not None:
+        draw_subtitle(*sub)
+        return
     if done_t is not None:                      # 바닷가: 하얗게 바래며 끝난다
         render.rect(0, 0, SCREEN_W, SCREEN_H, (255, 255, 255), min(255, 255 * done_t / END_FADE))
