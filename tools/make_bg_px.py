@@ -386,6 +386,33 @@ def ending_wall():
     save(image, 'ending_wall_px.png')
 
 
+def layer_fire_sites(name):
+    """가까운 배경(mid_px_<name>.png) 윤곽에서 불 자리를 고른다 (초대형이 지나가면 숲·들판도 탄다).
+    열마다 불투명이 시작되는 높이를 읽고, 불 폭 안의 모든 열이 낮은 곳(언덕·땅)인 자리만 쓴다.
+    나무 기둥처럼 위까지 닿는 곳은 피해서 기둥 사이에서 불이 솟는다. 밑동은 윤곽 아래로 묻는다."""
+    im = Image.open(os.path.join(OUT, f'mid_px_{name}.png')).convert('RGBA')
+    w, h = im.size
+    alpha = im.getchannel('A').load()
+    top = []
+    for x in range(w):
+        y = 0
+        while y < h and alpha[x, y] < 200:
+            y += 1
+        top.append(y)
+    rnd = random.Random(sum(map(ord, name)) * 31)
+    sites, x = [], rnd.uniform(20, 120)
+    while x < w - 20:
+        size = rnd.uniform(60, 140)
+        cols = range(max(0, int(x - size * 0.45)), min(w, int(x + size * 0.45) + 1))
+        deepest = max(top[c] for c in cols)
+        if min(top[c] for c in cols) >= h * 0.35 and deepest < h - 20:
+            sites.append([round(x), round(h - (deepest + 10)), round(size)])
+        x += rnd.uniform(90, 210)
+    with open(os.path.join(OUT, f'fire_sites_{name}.json'), 'w') as f:
+        json.dump({'width': w, 'sites': sites}, f)
+    print(f'fire_sites_{name}.json', len(sites))
+
+
 def town_fire_haze():
     """시가지 뒤에서 솟는 불길 여섯 장. 배경과 같은 크기의 픽셀(게임에서 3배)로, 안개 낀 배경처럼 색을 눌렀다.
     아래는 넓고 위로 갈수록 갈라지는 혀 모양이고, 장마다 혀가 흔들린다."""
@@ -843,3 +870,6 @@ if __name__ == '__main__':
     town_fire()
     town_fire_haze()
     town_smoke()
+    for mid in sorted(os.listdir(OUT)):          # 시가지 말고 다른 가까운 배경들도 불 자리를 뽑는다
+        if mid.startswith('mid_px_') and mid.endswith('.png') and mid != 'mid_px_armor_town.png':
+            layer_fire_sites(mid[len('mid_px_'):-len('.png')])
