@@ -70,7 +70,7 @@ def max_lane(k):
 # 종류별 능력치. size 는 키(m): 기본·왕눈이 2m, 기행종 3m, 금발 5m, 여성형 6m
 KINDS = {
     'normal':   dict(size=(2,), speed=(55, 80), hp=1.0),
-    'erratic':  dict(size=(3,), speed=(115, 140), hp=0.9, top=2),   # top: 설 수 있는 가장 높은 층 (0부터). 키가 커서 3층까지만   # 기행종: 미친 듯이 빠르게 달리고, 붙으면 몸을 날려 덮친다
+    'erratic':  dict(size=(3,), speed=(115, 140), hp=1.10, top=2),  # 기행종: 빠르게 달리고, 3층까지 올라간다
     'climber':  dict(size=(2,), speed=(50, 70), hp=1.0),
     'swarm':    dict(size=(2,), speed=(85, 110), hp=0.8),
     'armed':    dict(size=(2,), speed=(48, 66), hp=1.3),
@@ -612,6 +612,8 @@ class Giant:
             # 작은 거인의 기본 피해를 부위별 정해진 횟수로 계산한 뒤 공격자의 피해 비율을 적용한다.
             self.crit = False
             hits = (FIXED_NECK if part == 'neck' else FIXED_HITS)[self.k]
+            if self.kind == 'erratic':
+                hits += 1
             dmg = self.max_hp / hits * fixed_damage_scale + 0.01
         if support:
             dmg = self.limit_support_damage(dmg)
