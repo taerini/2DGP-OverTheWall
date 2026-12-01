@@ -132,11 +132,6 @@ def update_spear(dt):
     spear_cd = max(0.0, spear_cd - dt)
 
 
-def retry():
-    from boss_stage import prepare_next
-    return prepare_next('armor')
-
-
 def camera_focus(p):
     """고정된 배율에서 주인공과 갑옷 거인 사이로 카메라를 이동한다."""
     if not boss.alive():
@@ -230,7 +225,6 @@ def draw_hud():
     import spear_guide
     spear_guide.draw()
     if play_mode.player.dead:
-        render.text('갑옷 거인전 다시 시작', SCREEN_W / 2, SCREEN_H * 0.53, 24, (245, 225, 195), 'center')
         return
     draw_spear_hud()
 
