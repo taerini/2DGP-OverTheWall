@@ -118,6 +118,7 @@ opening_delay = 0.0
 pause_ambient_on_shot = False
 spawn_paused = False
 started = False
+route_from, route_phase = 0.0, None   # 짐승 격파 뒤 갑옷 거인까지 걸어가는 길: 시작 x, 단계 (walk → card → guide → armor)
 done_t = None             # 판을 끝낸 뒤 지난 시간
 shown = set()             # 등장 연출을 이미 보여 준 보스
 sub = None                # 지금 자막 [말하는 사람, 대사, 지난 시간]
@@ -225,6 +226,10 @@ def init(origin=0.0):
     global guard_delay, last_guard_lane
     global transform_t, transform_bolt
     beast_origin = origin
+    global route_phase
+    import spear_guide
+    route_phase = None
+    spear_guide.stop()
     horde.clear()
     horde_reserve.clear()
     entrance_giants.clear()
@@ -309,11 +314,9 @@ def update(dt):
                 update_horde(p, dt)
         if done_t is None and beast is not None and not beast.alive():
             done_t = 0.0
-            play_mode.hud.show_banner('짐승 거인 격파', '오른쪽으로 이동해 갑옷 거인을 막아라')
-        armor_entry = beast_origin + BEAST_AT + ARMOR_ENTRY_FORWARD
-        if done_t is not None and done_t >= ARMOR_ENTRY_DELAY and p.x >= armor_entry:
-            import armor_stage
-            armor_stage.enter_from_beast(armor_entry, beast_origin)
+            play_mode.hud.show_banner('짐승 거인 격파', '')
+            start_spear_route(beast.x)
+        if done_t is not None and done_t >= ARMOR_ENTRY_DELAY and update_spear_route(p):
             return
     else:
         update_high_floors()
@@ -337,6 +340,51 @@ def update(dt):
             finish_to('s4_end', prepare_next('ending'))
     if done_t is not None:
         done_t += dt
+
+
+def start_spear_route(from_x):
+    """짐승 거인을 쓰러뜨린 뒤: 걸어가는 동안 배경이 시가지로 바뀌고 → 뇌창을 얻고 → 사용법을 보며 걷다가
+    → 안내가 끝날 즈음 갑옷 거인이 나타난다. 그만큼 길을 이어 깐다."""
+    global route_from, route_phase
+    import spear_guide
+    import stage1
+    route_from, route_phase = from_x, 'walk'
+    spear_guide.stop()
+    right = from_x + SPEAR_ROUTE_LEN
+    if right > map_data.world_right():
+        map_data.extend_city(beast_origin, right)
+    stage1.extend_playable(right)
+    play_mode.background.enter_armor_town(from_x + SPEAR_ROUTE_TOWN, now=True)   # 걸어갈수록 시가지 배경으로
+
+
+def update_spear_route(p):
+    """갑옷 거인전으로 넘어가면 True."""
+    global route_phase
+    import spear_guide
+    import spear_card_mode
+    if route_phase == 'walk' and p.x >= route_from + SPEAR_ROUTE_TOWN + SPEAR_ROUTE_GET:
+        if p.has_spear:
+            route_phase = 'guide'
+            spear_guide.start()
+        elif not play_mode.demo.ON and not p.held and not p.dead:
+            route_phase = 'card'
+            spear_card_mode.offer(lambda: (spear_guide.start(), set_route_phase('guide')))
+        elif play_mode.demo.ON:
+            import upgrade
+            upgrade.apply(upgrade.SPEAR_CARD)
+    elif route_phase == 'guide':
+        spear_guide.update(game_framework.frame_time)
+        if spear_guide.done():
+            route_phase = 'armor'
+            import armor_stage
+            armor_stage.enter_from_beast(p.x + ARMOR_ROUTE_AHEAD, beast_origin)
+            return True
+    return False
+
+
+def set_route_phase(phase):
+    global route_phase
+    route_phase = phase
 
 
 def update_horde(p, dt):
@@ -501,6 +549,7 @@ def preview_colossal():
     p.x = boss.x - 270
     if not p.has_spear:
         upgrade.apply(upgrade.SPEAR_CARD)
+    armor_stage.spear_card_due = False          # 미리보기: 뇌창 획득 화면 없이 바로 변신 연출
     p.has_tornado = True
     play_mode.pending_upgrades = 0
     camera.reset(armor_stage.camera_focus(p))
@@ -760,7 +809,7 @@ def title():
 
 def toggle_spear():
     p = play_mode.player
-    if mode == 'colossal' and p.has_spear:
+    if mode in ('beast', 'colossal') and p.has_spear:   # 짐승 격파 뒤 뇌창을 받아 사용법을 따라 해 본다
         import armor_stage
         armor_stage.toggle_spear()
     else:
@@ -811,6 +860,9 @@ def draw_world():
 
 
 def draw_hud():
+    if mode == 'beast':
+        import spear_guide
+        spear_guide.draw()
     if mode != 'ending':
         if mode == 'colossal' and transform_t is None and play_mode.player.has_spear:
             from armor_stage import draw_spear_hud

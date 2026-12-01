@@ -33,6 +33,7 @@ boss = None
 arena = ARMOR_ARENA
 supply_bounds = ARMOR_ARENA
 city_start = WALL_X + 10.0
+spear_card_due = False
 defeat_shot_started = False
 spear_cd = 0.0
 demo_wire_cd = 0.0
@@ -40,6 +41,8 @@ demo_strikes = set()
 
 
 def init():
+    import spear_guide
+    spear_guide.stop()
     play_mode.wall.away = play_mode.fortress.hidden = True
     play_mode.skip_intro()
     p = play_mode.player
@@ -68,7 +71,8 @@ def enter_from_beast(entry, city_left):
     play_mode.stage = __import__(__name__)
     start_fight(bounds, min(bounds[1] - 105, max(ARMOR_BOSS_X + offset, p.x + 340)), city_left)
     place_supplies(p, True, bounds=supply_bounds)
-    play_mode.background.enter_armor_town(city_left)
+    if play_mode.background.town_transition is None:   # 짐승 격파 뒤 걸어오며 이미 시가지 배경으로 바뀌었다
+        play_mode.background.enter_armor_town(city_left)
     camera.set_view(ARMOR_CAMERA_ZOOM, at=0.5)
 
 
@@ -87,17 +91,24 @@ def start_fight(bounds, boss_x, city_left):
     defeat_shot_started = False
     spear_cd = demo_wire_cd = 0.0
     demo_strikes.clear()
+    global spear_card_due
     if not p.has_spear:
         if play_mode.demo.ON:
             from upgrade import SPEAR_CARD, apply
             apply(SPEAR_CARD)
         else:
-            play_mode.pending_upgrades = max(1, play_mode.pending_upgrades)  # 뇌창 카드를 바로 고른다
+            spear_card_due = True       # 바로 시작했을 때: 첫 화면이 뜨면 뇌창 획득 화면과 사용법을 보여 준다
     play_mode.hud.show_banner('갑옷 거인', '몸짓을 보고 와이어로 층과 거리를 바꿔라')
 
 
 def update(dt):
-    global defeat_shot_started
+    global defeat_shot_started, spear_card_due
+    import spear_guide
+    spear_guide.update(dt)
+    if spear_card_due and not camera.shots:
+        import spear_card_mode
+        spear_card_due = False
+        spear_card_mode.offer(spear_guide.start)
     if boss.alive():
         update_spear(dt)
         return
@@ -143,6 +154,28 @@ def toggle_spear():
         p.slash_t = 0.0
         p.leaping = False
         p.preview = None
+    spear_switch_fx(p)
+
+
+def spear_switch_fx(p):
+    """뇌창을 꺼낼 때: 철컥 소리와 함께 손에서 금빛 번개가 튀고 원이 퍼진다. 넣을 때: 칼날이 번쩍인다."""
+    x, y = p.center()
+    if p.spear_equipped:
+        sound.sfx('thunder_spear_equip')
+        effect.add(effect.Ring(x, y, 170, (255, 214, 120), 0.45))
+        effect.add(effect.Spark(x, y, (255, 226, 150)))
+        effect.add(effect.Aura(x, y, 90, 0.16))          # 몸 둘레로 굵은 번개
+        for _ in range(7):
+            effect.add(effect.SparkArc(x, y, 110, 0.25))
+        effect.add(effect.FloatText(x, y + 95, '뇌창 장착', (255, 214, 120), 24))
+        play_mode.flash_t = max(play_mode.flash_t, 0.10)
+        camera.shake(0.18, 8)
+    else:
+        sound.sfx('blade_draw')
+        effect.add(effect.Ring(x, y, 130, (220, 232, 245), 0.4))
+        effect.add(effect.Spark(x, y, (235, 242, 250)))
+        effect.add(effect.Spark(x + 20, y + 20, (255, 255, 255)))       # 칼날이 번쩍
+        effect.add(effect.FloatText(x, y + 95, '칼 장착', (220, 232, 245), 24))
 
 
 def aim_point(p):
@@ -194,6 +227,8 @@ def draw_spear_aim():
 
 
 def draw_hud():
+    import spear_guide
+    spear_guide.draw()
     if play_mode.player.dead:
         render.text('갑옷 거인전 다시 시작', SCREEN_W / 2, SCREEN_H * 0.53, 24, (245, 225, 195), 'center')
         return

@@ -21,6 +21,7 @@ import sound
 import upgrade
 import upgrade_mode
 import wall_view
+import spear_guide
 from background import Background
 from config import *
 
@@ -470,6 +471,8 @@ def handle_events():
         elif event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
             pause_mode.open_menu(render_scene)
             return
+        elif event.type == SDL_KEYDOWN and event.key == SDLK_RETURN and spear_guide.waiting_enter():
+            spear_guide.press_enter()                 # 뇌창 사용법: Enter 로 다음 장면
         elif event.type == SDL_MOUSEMOTION:
             set_mouse(event)
         elif in_intro():

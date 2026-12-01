@@ -192,7 +192,8 @@ DEATH_ENDINGS = {
 }
 SFX_VOLUME = {'default': 100, 'slash': 80, 'wire': 35, 'giant_attack': 90, 'gate_open': 110, 'skid': 40, 'dash': 70, 'land': 95}
 SFX_VOLUME.update(ending_hooves_group=64, ending_grass=25, ending_bird=70, ending_sand=48)
-SFX_VOLUME.update(thunder_spear_launch=76, thunder_spear_blast=104, armor_attack_windup=68, female_titan_roar=99)
+SFX_VOLUME.update(thunder_spear_launch=76, thunder_spear_blast=104, armor_attack_windup=68, female_titan_roar=99,
+                  thunder_spear_equip=80, blade_draw=72)
 
 # 첫 보스(1구간 보스)를 쓰러뜨리기 전까지 나오는 일반 거인 수: {크기: 마리}. 다 나오면 보스를 잡을 때까지 더 안 나온다
 # (처음부터 길에 서 있는 거인 중 보스가 나오는 자리 앞쪽 것도 여기에 든다)
@@ -348,6 +349,10 @@ ARMOR_ARENA_SPEAR_CD = 3.0
 ARMOR_ENTRY_FORWARD = 220.0  # 짐승 거인을 쓰러뜨린 뒤 앞으로 이동하면 갑옷 거인전이 시작된다
 ARMOR_ENTRY_DELAY = 0.85     # 짐승 거인이 쓰러진 직후 잠깐 남겨 두는 시간
 ARMOR_ENTRY_BLEND = 1.2      # 성벽 안쪽 마을 배경이 나타나는 시간
+SPEAR_ROUTE_TOWN = 1600.0     # 짐승을 쓰러뜨린 자리에서 이만큼 걸으면 시가지 배경으로 다 바뀐다 (TOWN_FADE 동안 섞인다)
+SPEAR_ROUTE_GET = 700.0      # 배경이 바뀐 뒤 이만큼 더 걸으면 뇌창을 얻는다
+SPEAR_ROUTE_LEN = 12000.0    # 짐승을 쓰러뜨린 자리에서 이어 깔아 두는 길 (사용법을 보며 걷는 거리 포함)
+ARMOR_ROUTE_AHEAD = 600.0    # 사용법이 끝나면 주인공보다 이만큼 앞을 기준으로 갑옷 거인전을 차린다 (거인은 화면 밖에서 온다)
 THUNDER_SPEAR_DRAW_W = 48.0
 ARMOR_ARENA_SPEAR_HIT = (22.0, 65.0, 90.0)  # 몸통, 갑옷, 열린 목덜미
 COLOSSAL_SPEAR_DAMAGE = 60.0   # 초대형 거인 목덜미에 쓴 뇌창 피해
