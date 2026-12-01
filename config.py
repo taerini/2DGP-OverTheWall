@@ -202,7 +202,7 @@ DEATH_ENDINGS = {
 SFX_VOLUME = {'default': 100, 'slash': 80, 'wire': 35, 'giant_attack': 90, 'gate_open': 110, 'skid': 40, 'dash': 70, 'land': 95}
 SFX_VOLUME.update(ending_hooves_group=64, ending_grass=20, ending_bird=70, ending_sand=34)
 SFX_VOLUME.update(thunder_spear_launch=76, thunder_spear_blast=104, armor_attack_windup=68, female_titan_roar=99,
-                  thunder_spear_equip=80, blade_draw=72)
+                  thunder_spear_equip=80, blade_draw=72, colossal_steam=82, colossal_step=100)
 
 # 첫 보스(1구간 보스)를 쓰러뜨리기 전까지 나오는 일반 거인 수: {크기: 마리}. 다 나오면 보스를 잡을 때까지 더 안 나온다
 # (처음부터 길에 서 있는 거인 중 보스가 나오는 자리 앞쪽 것도 여기에 든다)
@@ -394,12 +394,14 @@ ARMOR_SPECIALS = {
 
 # 초대형 거인 (2판): 왼쪽의 계단을 오르며, 위아래 번갈아 뿜는 증기를 피한다
 COLOSSAL_STEAM_ON = 3.0      # 예고 뒤 실제로 증기를 뿜는 시간
-COLOSSAL_STEAM_OFF = 4.5     # 증기 사이에 이동하거나 공격할 시간
+COLOSSAL_STEAM_OFF = 4.5     # 다음 증기를 예고하기 전 최소 휴지 시간
+COLOSSAL_STEAM_HP_STEP = 2 / 50  # 체력 50칸 중 2칸을 잃을 때마다 증기 반격을 예약한다
 COLOSSAL_STEAM_WARN = 1.6    # 붉은 위험 구역을 먼저 보여 주는 시간 (점점 빠르게 깜빡인다)
 COLOSSAL_STEAM_BLINK = 3.0   # 예고 깜빡임이 빨라지는 정도 (끝에서 1초에 약 2 × 값 × 예고 시간 번)
 COLOSSAL_STEAM_SPREAD = 650.0  # 뿜은 증기 앞머리가 몸에서 바깥으로 퍼지는 속도 (닿아야 피해)
 COLOSSAL_STEAM_R = 1040.0    # 증기 열기가 닿는 가로 거리 (몸 가운데에서)
 COLOSSAL_STEAM_SPLIT = LANE_Y[FLOORS_MAX // 2]  # 위·아래 증기 구역을 나누는 높이
+COLOSSAL_STEAM_PATTERNS = ('lower',) * 2 + ('upper',) * 2 + ('both',) * 6
 COLOSSAL_STEAM_GUARD = 0.2   # 증기가 목덜미를 덮을 때 들어가는 피해 비율
 COLOSSAL_STEAM_EVERY = 0.065  # 증기를 뿜는 간격 (처음 0.075)
 COLOSSAL_STEAM_PUFFS = 9      # 한 번에 온몸에서 뿜는 김 덩어리 수 (처음 8)

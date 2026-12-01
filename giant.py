@@ -259,8 +259,10 @@ class Giant:
         self.cinematic_march = False             # 짐승이 화면에 들어오면 연출 중에도 전진하는 호위
         self.guard = None                        # 지키는 자리 x: 벽으로 가지 않고 그 둘레를 지키다 다가온 주인공을 친다 (짐승 거인 호위)
         self.blast_cd = 8.0                      # 거대 거인
-        self.steaming, self.steam_cycle = False, COLOSSAL_STEAM_OFF
-        self.steam_upper = True                 # 첫 증기는 아래층부터 시작한다
+        self.steaming, self.steam_cycle = False, 0.0
+        self.steam_health_step = 0              # 증기 공격에 반영한 마지막 체력 구간
+        self.steam_pattern = 'lower'
+        self.steam_patterns = []                # 아래·위·동시 비율에 맞춰 섞은 분출 순서
         self.march_speed = None                  # 초대형: 우리 벽으로 걷는 속도 (걷기 시작하면 정해진다)
         self.breached = False                    # 초대형: 벽을 부쉈다
         self.marching = False                    # 초대형: 지금 걷고 있다 (걷기 그림을 쓴다)
@@ -359,9 +361,9 @@ class Giant:
             return 'grab', min(self.sh.frames['grab'] - 1, int((THROW_TIME - self.state_t) / (THROW_TIME / self.sh.frames['grab'])))
         if self.kind == 'colossal' and self.state != 'dead' and self.kneel_t <= 0:
             # 초대형: 증기를 뿜어 체력이 줄수록 점점 마른 그림. 걷는 중에는 같은 걸음의 마르기 단계 그림
-            thin = 1 - max(0.0, self.hp) / self.max_hp
+            thin = self.colossal_wear()
             if self.marching and 'mwalk0' in self.sh.frames:
-                k = min(COLOSSAL_WALK_STAGES - 1, int(thin * COLOSSAL_WALK_STAGES))
+                k = round(thin * (COLOSSAL_WALK_STAGES - 1))
                 d = self.step / (self.size / self.sh.h) % sum(COLOSSAL_WALK_FEET)   # 한 바퀴 안에서 걸은 거리 (그림 단위)
                 for i, foot in enumerate(COLOSSAL_WALK_FEET):              # 디딘 발이 밀린 만큼씩 장을 넘긴다 (미끄러지지 않게)
                     if d < foot:
@@ -369,7 +371,7 @@ class Giant:
                     d -= foot
                 return f'mwalk{k}', len(COLOSSAL_WALK_FEET) - 1
             n = self.sh.frames['walk']
-            return 'walk', min(n - 1, int(thin * n))
+            return 'walk', round(thin * (n - 1))
         if self.state == 'swat':
             if self.state_t > SWAT_SWING:
                 return 'guard', 0      # 손을 목 뒤로 올린 자세
@@ -1458,16 +1460,25 @@ class Giant:
             game_world.add_object(r, LAYER_PROJECTILE)
 
     def steam_zone(self):
-        low, high = ((COLOSSAL_STEAM_SPLIT, LANE_Y[-1] + LANE_GAP) if self.steam_upper
-                     else (0.0, COLOSSAL_STEAM_SPLIT))
+        low = COLOSSAL_STEAM_SPLIT if self.steam_pattern == 'upper' else 0.0
+        high = COLOSSAL_STEAM_SPLIT if self.steam_pattern == 'lower' else LANE_Y[-1] + LANE_GAP
         return self.x - COLOSSAL_STEAM_R, low, self.x + COLOSSAL_STEAM_R, high
+
+    def colossal_wear(self):
+        return max(0.0, min(1.0, (self.max_hp - self.hp) / self.max_hp))
 
     def emit_steam(self, low, high):
         """온몸에서 김을 사방(360도)으로 뿜는다. 높이는 표시된 구역 쪽에 몰리지만 경계에서 자르지 않고
         반대쪽으로도 옅게 번진다. 일부는 화면 쪽으로 뿜어져 몸 위에서 크게 부풀며 다가온다."""
         body_top = self.y + self.size * 0.92
-        mid, half = (low + high) / 2, (high - low) / 2
-        for _ in range(COLOSSAL_STEAM_PUFFS):
+        for i in range(COLOSSAL_STEAM_PUFFS):
+            bottom, top = low, high
+            if self.steam_pattern == 'both':
+                if i % 2 == 0:
+                    top = COLOSSAL_STEAM_SPLIT
+                else:
+                    bottom = COLOSSAL_STEAM_SPLIT
+            mid, half = (bottom + top) / 2, (top - bottom) / 2
             y = max(self.y, min(body_top, random.gauss(mid, half * 0.75)))   # 가운데에 몰리고 경계 너머로 번진다
             x = self.x + random.uniform(-0.14, 0.14) * self.size
             if random.random() < COLOSSAL_STEAM_FRONT:
@@ -1510,6 +1521,7 @@ class Giant:
                 foot = self.x + random.uniform(-0.12, 0.12) * self.size
                 if camera.visible(foot - 400, foot + 400):
                     camera.shake(0.35, 9)
+                    sound.sfx('colossal_step')
                 effect.steam(foot, self.y + 10, 6, 140, (150, 138, 124), 90)
             return
         self.breached = True
@@ -1523,22 +1535,32 @@ class Giant:
         play_mode.hud.show_message('초대형 거인이 우리 벽을 부쉈다', 3.0)
 
     def colossal(self, dt):
-        """아래층과 위층을 번갈아 예고하고, 표시된 높이에만 증기를 뿜는다."""
+        """일정량의 체력을 잃으면 아래·위·전체 중 하나에 증기를 분출한다."""
         if camera.in_shot():
             return
         self.march(dt)
-        self.steam_cycle -= dt
-        if self.steam_cycle <= 0:
-            self.steaming = not self.steaming
+        was_warning = self.steam_cycle > COLOSSAL_STEAM_ON
+        self.steam_cycle = max(0.0, self.steam_cycle - dt)
+        if self.steam_cycle == 0:
+            health_step = math.floor(self.colossal_wear() / COLOSSAL_STEAM_HP_STEP + 1e-9)
             if self.steaming:
-                self.steam_upper = not self.steam_upper
-                self.steam_cycle += COLOSSAL_STEAM_ON + COLOSSAL_STEAM_WARN
-                camera.shake(0.6, 8)                 # 증기 예고는 붉은 위험 구역으로만 보여 준다 (글로 알려 주지 않는다)
-            else:
-                self.steam_cycle += COLOSSAL_STEAM_OFF
+                self.steaming = False
+                self.steam_cycle = COLOSSAL_STEAM_OFF
+            elif self.alive() and self.kneel_t <= 0 and health_step > self.steam_health_step:
+                # 한 타격이나 휴지 시간 동안 여러 칸을 넘기면 예고 한 번으로 묶는다.
+                self.steam_health_step = health_step
+                self.steaming = True
+                if not self.steam_patterns:
+                    self.steam_patterns.extend(COLOSSAL_STEAM_PATTERNS)
+                    random.shuffle(self.steam_patterns)
+                self.steam_pattern = self.steam_patterns.pop()
+                self.steam_cycle = COLOSSAL_STEAM_ON + COLOSSAL_STEAM_WARN
+                camera.shake(0.6, 8)
         self.steam_t -= dt
         if self.steam_active():
             left, low, right, high = self.steam_zone()
+            if was_warning and camera.visible(left, right):
+                sound.sfx('colossal_steam')
             if self.steam_t <= 0:
                 self.steam_t = COLOSSAL_STEAM_EVERY
                 self.emit_steam(low, high)
@@ -1569,8 +1591,10 @@ class Giant:
                 a = 22 + 70 * (0.5 + 0.5 * math.cos(2 * math.pi * phase))
             render.rect(sx1, sy1, sx2, sy2, DANGER, a)
             render.line(sx1, sy1, sx1, sy2, DANGER, 220)
-            edge = sy1 if self.steam_upper else sy2
-            render.line(sx1, edge, sx2, edge, DANGER, 180)
+            if self.steam_pattern != 'lower':
+                render.line(sx1, sy1, sx2, sy1, DANGER, 180)
+            if self.steam_pattern != 'upper':
+                render.line(sx1, sy2, sx2, sy2, DANGER, 180)
         if self.state == 'lunge_warn' and self.alive() and self.kneel_t <= 0:
             # 돌진: 앞으로 덮칠 길 전체 (발밑 ~ 키의 GRAB_HIGH)
             k = min(1.0, 1 - self.state_t / LUNGE_WARN)
