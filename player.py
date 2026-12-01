@@ -624,8 +624,6 @@ class Player:
         return g.alive()
 
     def deal_hit(self, g, part):
-        if g.kind == 'armor_boss':
-            return g.hit(part, ATTACK * self.blade, source_x=self.x)
         return g.hit(part, ATTACK * self.blade)
 
     def tornado(self):

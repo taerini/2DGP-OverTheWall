@@ -249,7 +249,7 @@ class Giant:
         self.climb_cd = random.uniform(2, 5)     # 벽 타는 거인
         self.swat_cd = random.uniform(1.5, 3.0)   # 목 뒤 후려치기 (보스는 아직 안 쓴다)
         self.swat_warn = SWAT_WARN
-        self.guard_t, self.guard_cd = 0.0, 3.0   # 영리한 거인: 목덜미 가리기
+        self.guard_t, self.guard_cd = 0.0, 3.0   # 목덜미 가리기 또는 짐승 거인의 주기적인 방어
         self.throw_cd = 2.5                      # 돌 던지는 거인
         self.throw_target = None                 # 정해 두면 주인공 대신 이 자리로 던진다 (등장 연출)
         self.throw_glide = None                  # 등장 연출 바위의 (날아가는 시간, 포물선 높이)
@@ -376,6 +376,8 @@ class Giant:
             k = (SWAT_SWING - self.state_t) / SWAT_SWING
             return 'grab', SWAT_FRAMES[min(len(SWAT_FRAMES) - 1, int(k * len(SWAT_FRAMES)))]
         if self.guarding():
+            if self.kind == 'thrower':
+                return 'sweep', BEAST_GUARD_FRAME
             return 'guard', int(self.anim_t * 3) % 2
         if self.reach_t >= 0:
             # 돌아서서 등을 보이고(처음 한 번), 두 팔을 위로 뻗어 허우적거린다(반복)
@@ -590,11 +592,13 @@ class Giant:
         nx, ny = self.nape()
         stagger_hits = self.ankle_stagger_hits() if part == 'ankle' else 0
         dmg *= PART_RATE['body' if stagger_hits else part]
+        if self.kind == 'thrower' and self.guarding():
+            dmg *= BOSS_GUARD_DAMAGE_SCALE
         if part == 'neck':
             if self.armor > 0:
                 effect.add(effect.Spark(nx, ny, (255, 220, 160)))
                 return 0.0, False
-            if self.guarding():
+            if self.kind != 'thrower' and self.guarding():
                 dmg *= 0.15
             if self.kind == 'colossal' and self.steam_active():
                 _, low, _, high = self.steam_zone()
@@ -1193,10 +1197,16 @@ class Giant:
                 return
         elif self.kind == 'thrower':
             self.throw_cd -= dt
+            self.guard_cd -= dt
             p = play_mode.player
             self.dir = 1 if p.x > self.x else -1
-            if not camera.in_shot() and self.try_beast_sweep():
-                return
+            if not camera.in_shot():
+                if self.guarding() or self.try_beast_sweep():
+                    return
+                if self.guard_cd <= 0:
+                    self.guard_t = BEAST_GUARD_DUR
+                    self.guard_cd = BEAST_GUARD_DUR + random.uniform(*BEAST_GUARD_GAP)
+                    return
             throw_r = BEAST_THROW_R if self.planted else 800   # 판 끝에 선 짐승은 멀리까지 던진다 (멀리서 퍼붓던 바위를 이어받는다)
             if (self.throw_cd <= 0 and not camera.shots and 0 < self.x - p.x <= throw_r
                     and not self.player_in_grab_zone(GRAB_START)):

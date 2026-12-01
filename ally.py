@@ -160,8 +160,6 @@ class Mate(Player):
             return 0.0, False
         if g.boss:
             self.rest_t = MATE_BOSS_REST
-            if g.kind == 'armor_boss':
-                return g.hit(part, ATTACK * self.blade * MATE_BOSS_POWER, support=True, source_x=self.x)
             return g.hit(part, ATTACK * self.blade * MATE_BOSS_POWER, support=True)
         rate = self.POWER if g.k <= 3 else self.BIG
         return g.hit(part, ATTACK * self.blade * rate,

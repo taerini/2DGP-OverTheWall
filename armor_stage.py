@@ -328,6 +328,7 @@ class ArmorGiant(Giant):
         self.maneuver_t = 0.0
         self.hit_guard = None
         self.hit_guard_t = 0.0
+        self.guard_cd = self.rng.uniform(*ARMOR_GUARD_GAP)
         self.reacted_to_nape = False
         self.allow_react = True
         self.walk_phase = 0.0
@@ -394,8 +395,8 @@ class ArmorGiant(Giant):
         self.anim_t += dt
         self.flash_t = max(0.0, self.flash_t - dt)
         self.flinch_t = max(0.0, self.flinch_t - dt)
-        if not self.attack or self.age < self.warn:
-            self.hit_guard_t = max(0.0, self.hit_guard_t - dt)
+        self.hit_guard_t = max(0.0, self.hit_guard_t - dt)
+        self.guard_cd = max(0.0, self.guard_cd - dt)
         self.feint_cd = max(0.0, self.feint_cd - dt)
         delta = dt if p.center()[1] >= LANE_Y[3] else -dt * 1.4
         self.high_t = max(0.0, min(3.0, self.high_t + delta))
@@ -415,10 +416,17 @@ class ArmorGiant(Giant):
         if self.attack:
             self.update_attack(dt, p)
             return
+        if self.guarding():
+            return
         self.cooldown = max(0.0, self.cooldown - dt)
         dx = p.x - self.x
         self.dir = 1 if dx > 0 else -1
         self.walking = False
+        if self.guard_cd == 0 and abs(dx) <= 575:
+            self.hit_guard = self.rng.choice(('guard_body', 'guard_front', 'guard_nape'))
+            self.hit_guard_t = ARMOR_HIT_GUARD_TIME
+            self.guard_cd = ARMOR_HIT_GUARD_TIME + self.rng.uniform(*ARMOR_GUARD_GAP)
+            return
         if self.cooldown > 0:
             if abs(dx) > 380:
                 step = min(abs(dx) - 380, (165 if self.enraged else 135) * dt)
@@ -620,9 +628,10 @@ class ArmorGiant(Giant):
         if message:
             play_mode.hud.show_message(message)
 
-    def hit(self, part, dmg, *, support=False, source_x=None):
+    def hit(self, part, dmg, *, support=False):
         if not self.alive():
             return 0.0, False
+        guarded = self.guarding()
         armor_parts = {'neck': 0, 'ankle': 1, 'hip': 2}
         if part in armor_parts:
             i = armor_parts[part]
@@ -638,23 +647,16 @@ class ArmorGiant(Giant):
                 self.record_blade_hit(i)
         elif part == 'body':
             dmg *= 0.12
+        if guarded:
+            dmg *= BOSS_GUARD_DAMAGE_SCALE
         if support:
             dmg = self.limit_support_damage(dmg)
             if dmg <= 0:
                 return 0.0, False
-        dealt, killed = self.damage(dmg)
-        if dealt > 0 and not killed and part != 'ankle':
-            if part == 'neck':
-                x = play_mode.player.x if source_x is None else source_x
-                guard = 'guard_front' if (x - self.x) * self.dir >= 0 else 'guard_nape'
-            else:
-                guard = 'guard_body'
-            self.react_guard(guard)
-        return dealt, killed
+        return self.damage(dmg)
 
-    def react_guard(self, guard):
-        self.hit_guard = guard
-        self.hit_guard_t = ARMOR_HIT_GUARD_TIME
+    def guarding(self):
+        return self.hit_guard_t > 0 and self.open_t <= 0 and not self.attack and not self.maneuver
 
     def record_blade_hit(self, part):
         if self.fractures[part] >= self.max_armor:
@@ -701,6 +703,7 @@ class ArmorGiant(Giant):
         dx, dy = max(left - x, x - right, 0), max(low - y, y - high, 0)
         if math.hypot(dx, dy) > ARMOR_SPEAR_RADIUS:
             return
+        guarded = self.guarding()
         chip, plate_damage, nape_damage = ARMOR_ARENA_SPEAR_HIT
         impact = (x, y)
         points = self.armor_points()
@@ -718,12 +721,9 @@ class ArmorGiant(Giant):
         if weak_hit:
             self.crack_armor(max(0, part), from_spear=True)
             dmg = nape_damage if nape_hit else plate_damage
-        dealt, killed = self.damage(dmg)
-        if not killed:
-            if not weak_hit or part == 2:
-                self.react_guard('guard_body')
-            elif part <= 0:
-                self.react_guard('guard_nape' if part == -1 else 'guard_front')
+        if guarded:
+            dmg *= BOSS_GUARD_DAMAGE_SCALE
+        dealt, _ = self.damage(dmg)
         effect.damage_number(x, y + 48, dealt, weak_hit, 34)
 
     def body_pose(self):
@@ -796,7 +796,7 @@ class ArmorGiant(Giant):
         motion = None
         if self.alive():
             motion = 'stagger' if self.open_t > 0 else self.attack or self.maneuver
-            if self.hit_guard_t > 0 and (not self.attack or self.age < self.warn) and not self.maneuver:
+            if self.guarding():
                 motion = self.hit_guard
             if not motion and self.walking:
                 motion = 'stride'
