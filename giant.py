@@ -355,9 +355,18 @@ class Giant:
             # 짐승: 투수처럼 던지는 동작 (grab 줄)
             return 'grab', min(self.sh.frames['grab'] - 1, int((THROW_TIME - self.state_t) / (THROW_TIME / self.sh.frames['grab'])))
         if self.kind == 'colossal' and self.state != 'dead' and self.kneel_t <= 0:
-            # 초대형: 증기를 뿜어 체력이 줄수록 점점 마른 그림
+            # 초대형: 증기를 뿜어 체력이 줄수록 점점 마른 그림. 걷는 중에는 같은 걸음의 마르기 단계 그림
+            thin = 1 - max(0.0, self.hp) / self.max_hp
+            if self.marching and 'mwalk0' in self.sh.frames:
+                k = min(COLOSSAL_WALK_STAGES - 1, int(thin * COLOSSAL_WALK_STAGES))
+                d = self.step / (self.size / self.sh.h) % sum(COLOSSAL_WALK_FEET)   # 한 바퀴 안에서 걸은 거리 (그림 단위)
+                for i, foot in enumerate(COLOSSAL_WALK_FEET):              # 디딘 발이 밀린 만큼씩 장을 넘긴다 (미끄러지지 않게)
+                    if d < foot:
+                        return f'mwalk{k}', i
+                    d -= foot
+                return f'mwalk{k}', len(COLOSSAL_WALK_FEET) - 1
             n = self.sh.frames['walk']
-            return 'walk', min(n - 1, int((1 - max(0.0, self.hp) / self.max_hp) * n))
+            return 'walk', min(n - 1, int(thin * n))
         if self.state == 'swat':
             if self.state_t > SWAT_SWING:
                 return 'guard', 0      # 손을 목 뒤로 올린 자세

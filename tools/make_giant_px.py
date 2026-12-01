@@ -37,6 +37,8 @@ FOOT_DEFAULT = 106               # 프레임 안 발바닥 높이 (124 캔버스
 #   rows: (시트 줄 이름, PixelLab 애니메이션 폴더, 쓸 프레임 번호)
 #   lying: death 에서 엎드려 누운 프레임, lying_nape: 누운 프레임의 그림 왼쪽 위에서 목덜미까지
 #   blend: death 에서 넘어지는 중간 프레임 → (앞 프레임, 뒤 프레임) 사이를 잇는다
+COLOSSAL_WALK_STAGES = (0, 2, 4, 7, 9, 11, 13, 16, 18, 20)   # 걷기 그림을 만든 마르기 장 번호
+
 GIANTS = {
     # 기본 거인 (새 그림체): 예전 기본 거인의 모습·피부색 그대로, 주인공 그림체로 크게(256) 다시 그린 그림.
     # PixelLab 그림 한 장을 움직인 프레임이라 0번은 원본 그대로 선 자세. 칸도 256 으로 크다
@@ -153,6 +155,9 @@ GIANTS = {
         ],
         lying={5, 6}, lying_nape=(30, 10), blend={}, ground_all=True),
     # 초대형 거인 (새 그림, 4판 마지막 보스): 근육만 있는 몸, 아주 작은 머리.
+# mwalk0~9 = 마르기 21장 중 아래 10장을 시작 자세로, 같은 뼈대 걸음을 PixelLab(animate_with_skeleton_v3)으로 입혔다.
+#   단계가 바뀌어도 같은 번호의 장은 발 위치가 같아 걷는 도중에 자연스럽게 마른다. 6번째 장은 몸이 정면으로 돌아 뺐다.
+#   PixelLab 이 오른쪽을 보고 걷게 그려서 좌우를 뒤집는다 (flip:)
     # walk = 증기를 뿜을수록 점점 마르는 21장 (게임이 남은 체력으로 장을 고른다), kneel·death = 무릎 꿇고 고꾸라짐
     'colossal2': dict(
         src='giant_colossal_src', out='giant_colossal2', height=249.0, cell=256, foot=254,
@@ -164,7 +169,8 @@ GIANTS = {
             ('death', 'collapse4', [4, 5, 6, 7, 8, 9, 10, 11, 12]),
             ('guard', 'thinning3', [0, 0]),
             ('run',   'thinning3', [0, 0]),
-        ],
+        ] + [(f'mwalk{k}', f'flip:walk_thin/s{stage:02d}', [0, 1, 2, 3, 4])   # 걸으며 마르기: 10단계 × 걸음 5장
+             for k, stage in enumerate(COLOSSAL_WALK_STAGES)],
         lying={5, 6, 7, 8}, lying_nape=(40, 10), blend={}, ground_all=True),
     'beast': dict(
         src='giant_beast_src', out='giant_beast_px', height=86.0,
@@ -203,6 +209,8 @@ GROUND_ROWS = {'death'}          # 바닥에 붙여 놓을 줄 (떠 있는 프�
 
 
 def frame(src, folder, i):
+    if folder.startswith('flip:'):
+        return frame(src, folder[5:], i).transpose(Image.FLIP_LEFT_RIGHT)
     if folder == 'slam':
         return female_slam(src, i)
     if folder == 'sweep':
