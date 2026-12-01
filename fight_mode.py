@@ -666,17 +666,13 @@ def fire_spear(tx, ty):
         return
     spear_cooldown = ARMOR_SPEAR_COOLDOWN
     game_world.add_object(ThunderSpear(titan.x, GROUND + titan.lift + FIGHTER_H * 0.72, tx, ty, explode_spear), LAYER_PROJECTILE)
-    sound.sfx('wire')
+    sound.sfx('thunder_spear_launch')
 
 
 def explode_spear(x, y):
     global hitstop
     if state != 'fight':
         return
-    effect.burst(x, y, 18, (255, 171, 96), 58, 330)
-    effect.add(effect.Spark(x, y, (255, 230, 190)))
-    camera.shake(0.23, 8)
-    sound.sfx('giant_attack')
     feet = GROUND + female.lift
     dx = max(0.0, abs(x - female.x) - FIGHTER_H * 0.17)
     dy = max(feet - y, y - (feet + FIGHTER_H), 0.0)

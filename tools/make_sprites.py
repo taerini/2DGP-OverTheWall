@@ -1443,7 +1443,82 @@ def make_wall_cannon():
     save(ball, 'wall_cannon_ball.png')
 
 
+def make_thunder_spear_blast():
+    """뇌창 섬광에서 검은 연기까지 저해상도 픽셀 시트로 그린다."""
+    cell, frames = 144, 14
+    origin = cell // 2
+    rnd = random.Random(819)
+
+    def outline(points, low, high):
+        return [(math.tau * i / points, rnd.uniform(low, high)) for i in range(points)]
+
+    def polygon(draw, shape, x, y, width, height, color):
+        points = [(round(x + math.cos(angle) * r * width), round(y + math.sin(angle) * r * height))
+                  for angle, r in shape]
+        draw.polygon(points, fill=color)
+
+    fireballs = [(dx, dy, radius, outline(19, 0.83, 1.12)) for dx, dy, radius in (
+        (-1.00, -0.18, 0.46), (0.80, -0.54, 0.53), (1.12, 0.11, 0.37),
+        (-0.48, 0.58, 0.55), (0.54, 0.53, 0.63), (0.29, -0.97, 0.57),
+        (-0.48, -0.64, 0.69), (0.08, 0.04, 0.92),
+    )]
+    smoke = [(rnd.uniform(0, math.tau), rnd.uniform(23, 45),
+              rnd.uniform(9, 18), outline(14, 0.67, 1.18)) for _ in range(11)]
+    smoke += [(0.2, 17, 19, outline(14, 0.72, 1.19)), (4.0, 13, 20, outline(14, 0.72, 1.19)),
+              (2.7, 22, 15, outline(14, 0.72, 1.19))]
+    sparks = [(i * math.tau / 33 + rnd.uniform(-0.065, 0.065), rnd.uniform(34, 66),
+               rnd.randint(7, 13), rnd.randrange(3)) for i in range(33)]
+    spark_colors = ((255, 192, 75), (245, 84, 30), (255, 243, 179))
+    sheet = Image.new('RGBA', (cell * frames, cell), CLEAR)
+    for frame in range(frames):
+        image = Image.new('RGBA', (cell, cell), CLEAR)
+        draw = ImageDraw.Draw(image)
+        k = frame / (frames - 1)
+        spread = 1 - (1 - k) ** 2.4
+        soot = max(0, round(255 * min(1, (1 - k) / 0.48)) - 8)
+        for angle, distance, radius, shape in smoke:
+            radius *= 0.69 + 0.47 * spread
+            x = origin + math.cos(angle) * distance * (0.23 + 0.73 * spread) + 8 * k
+            y = origin + math.sin(angle) * distance * (0.23 + 0.52 * spread) - 19 * k
+            polygon(draw, shape, x, y, radius, radius * 0.87, (30, 24, 27, soot))
+            polygon(draw, shape, x - 2, y - 3, radius * 0.75, radius * 0.58, (66, 52, 53, soot))
+            polygon(draw, shape, x - 4, y - 5, radius * 0.43, radius * 0.25, (97, 72, 65, soot))
+
+        if frame < 7:
+            expansion = (13, 24, 30, 33, 34, 35, 36)[frame]
+            heat = (1.0, 1.0, 0.92, 0.75, 0.54, 0.32, 0.14)[frame]
+            for dx, dy, radius, shape in fireballs:
+                x, y = origin + dx * expansion, origin + dy * expansion - frame
+                bulb = radius * expansion * (0.47 + 0.53 * heat)
+                polygon(draw, shape, x, y, bulb, bulb * 0.91, (151, 39, 22, 255))
+                polygon(draw, shape, x - bulb * 0.11, y - bulb * 0.16, bulb * 0.92, bulb * 0.76,
+                        (244, 78, 20, 255))
+                polygon(draw, shape, x - bulb * 0.23, y - bulb * 0.28, bulb * 0.70, bulb * 0.57,
+                        (255, 164, 39, 255))
+                highlight = bulb * heat * (0.96 - radius * 0.15)
+                polygon(draw, shape, x - bulb * 0.31, y - bulb * 0.34, highlight, highlight * 0.79,
+                        (255, 239, 176, 255))
+            if frame < 3:
+                radius = (10, 17, 13)[frame]
+                polygon(draw, fireballs[-1][3], origin - 3, origin - 6, radius, radius * 0.82,
+                        (255, 253, 227, 255))
+
+        for angle, distance, life, color in sparks:
+            if frame >= life:
+                continue
+            travel = distance * (0.26 + 0.74 * spread)
+            tail = max(2, 12 - 1.3 * frame) * (0.7 + color * 0.2)
+            dx, dy = math.cos(angle), math.sin(angle)
+            x, y = origin + dx * travel, origin + dy * travel
+            alpha = round(255 * min(1, (life - frame) / 4))
+            draw.line((round(x - dx * tail), round(y - dy * tail), round(x), round(y)),
+                      fill=(*spark_colors[color], alpha), width=2 if frame < 4 else 1)
+        sheet.paste(image, (frame * cell, 0))
+    save(sheet, 'thunder_spear_blast.png')
+
+
 def make_effects():
+    make_thunder_spear_blast()
     def soft(size, col, power=1.6):
         img = Image.new('RGBA', (size, size), CLEAR)
         px = img.load()

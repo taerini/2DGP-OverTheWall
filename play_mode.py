@@ -515,13 +515,11 @@ def handle_player_mouse(event):
     if event.type != SDL_MOUSEBUTTONDOWN or player.dead or player.held or player.riding or camera.shots:
         return
     if event.button == SDL_BUTTON_LEFT and end_t is None:
-        if player.spear_equipped:
-            stage.fire_spear(*stage.aim_point(player))
-        else:
-            player.fire_wire(*player.mouse)
+        player.fire_wire(*player.mouse)
     elif event.button == SDL_BUTTON_RIGHT:
-        if player.spear_equipped and end_t is None:
-            player.fire_wire(*player.mouse)
+        if player.spear_equipped:
+            if end_t is None:
+                stage.fire_spear(*stage.aim_point(player))
         else:
             player.slash()
 

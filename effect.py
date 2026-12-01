@@ -4,7 +4,7 @@ import random
 import camera
 import game_world
 import render
-from config import LAYER_EFFECT, SCREEN_H, SCREEN_W
+from config import LAYER_EFFECT, SCREEN_H, SCREEN_W, THUNDER_SPEAR_BLAST_RADIUS
 
 
 class Puff:
@@ -84,6 +84,75 @@ def burst(x, y, n=10, color=(255, 170, 80), size=40, speed=160):
         v = random.uniform(speed * 0.3, speed)
         game_world.add_object(Puff(x, y, color, random.uniform(size * 0.5, size), random.uniform(0.4, 0.8),
                                    math.cos(a) * v, math.sin(a) * v, 0.9), LAYER_EFFECT)
+
+
+class ThunderSpearBlast:
+    """하얀 섬광, 찢어진 화염, 검은 잔연기가 이어지는 픽셀 폭발."""
+
+    LIFE = 0.88
+
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+        self.t = 0.0
+        self.img = render.image('thunder_spear_blast.png', pixel=True)
+        self.cell = self.img.h
+        self.frames = self.img.w // self.cell
+        self.flip = random.choice(('', 'h'))
+
+    def update(self, dt):
+        self.t += dt
+        if self.t >= self.LIFE:
+            game_world.remove_object(self)
+
+    def draw(self):
+        frame = min(self.frames - 1, int(self.t / self.LIFE * self.frames))
+        size = THUNDER_SPEAR_BLAST_RADIUS * 2.1
+        sx, sy = camera.to_screen(self.x, self.y)
+        self.img.clip_composite_draw(frame * self.cell, 0, self.cell, self.cell,
+                                     0, self.flip, round(sx), round(sy), size, size)
+
+
+def thunder_spear_blast(x, y):
+    add(ThunderSpearBlast(x, y))
+    for direction in (0.45, 1.68, 2.75):
+        add(Spray(x, y, direction, n=9, colors=((49, 31, 30), (133, 50, 32), (255, 150, 47))))
+
+
+class ArmorShards:
+    """부서진 갑옷 조각들이 타격점에서 튀어 오르고 떨어진다."""
+
+    SHAPES = (
+        ('.LL..', 'LLMM.', 'LMMMD', '.MDD.', '..D..'),
+        ('..L..', '.LLM.', 'LMMDD', '.DD..'),
+        ('.LLL.', 'LMMMD', '.MDDD', '..DD.'),
+    )
+    COLORS = {'L': (243, 218, 171), 'M': (168, 137, 102), 'D': (83, 58, 47)}
+    LIFE = 0.73
+
+    def __init__(self, x, y, side):
+        self.t = 0.0
+        self.pieces = []
+        for i in range(14):
+            vx = side * random.uniform(240, 660) if i < 9 else -side * random.uniform(130, 410)
+            self.pieces.append([x + random.uniform(-13, 13), y + random.uniform(-12, 12),
+                                vx, random.uniform(120, 460), random.randint(3, 5), self.SHAPES[i % 3]])
+
+    def update(self, dt):
+        self.t += dt
+        if self.t >= self.LIFE:
+            game_world.remove_object(self)
+            return
+        for piece in self.pieces:
+            piece[0] += piece[2] * dt
+            piece[1] += piece[3] * dt
+            piece[3] -= 940 * dt
+
+    def draw(self):
+        a = 255 * min(1.0, (self.LIFE - self.t) / 0.29)
+        for i, (x, y, _, _, size, shape) in enumerate(self.pieces):
+            sx, sy = camera.to_screen(x, y)
+            face = tuple(row[::-1] for row in shape) if (i + int(self.t * 17)) % 2 else shape
+            render.pixel_map(face, sx - size * 2, sy - size * 2, size, self.COLORS, a)
 
 
 class CannonFlash:

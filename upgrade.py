@@ -4,7 +4,8 @@ import game_world
 import play_mode
 from ally import Levi, Mikasa
 from cannon import Cannon, CartCannon
-from config import LAYER_ALLY, LAYER_BUILDING, LAYER_WALL_CANNON, DEMO_CARDS, GAS_CARD_AMOUNT
+from config import (LAYER_ALLY, LAYER_BUILDING, LAYER_WALL_CANNON, GAS_CARD_AMOUNT,
+                    THUNDER_SPEAR_CARD_AMMO, DEMO_CARDS)
 
 
 def blade(p):
@@ -70,10 +71,13 @@ def tornado(p):
 
 
 def thunder_spear(p):
+    if not p.has_spear:
+        p.spear_ammo = THUNDER_SPEAR_CARD_AMMO
     p.has_spear = True
 
 
-SPEAR_CARD = ('뇌창 (E)', 'E 장착 · 마우스로 조준 · 좌클릭 발사 · 우클릭 와이어', thunder_spear, 1, None)
+SPEAR_CARD = ('뇌창 (E)', f'뇌창과 탄약 {THUNDER_SPEAR_CARD_AMMO}발 · E 장착 · 우클릭 발사', thunder_spear, 1,
+              lambda: getattr(play_mode.stage, 'mode', None) == 'armor' and not play_mode.player.has_spear)
 
 
 def titan(p):
@@ -136,6 +140,7 @@ UPGRADES = [
     ('붕대', '체력 모두 회복, 최대 체력 +10', bandage, 2, None),
     ('거인화 (E)', '손을 깨물어 20초 동안 거인이 된다. Q 주먹 · W 발차기. 다시 쓰려면 30초', titan, 1,
      lambda: not play_mode.player.titan_locked),
+    SPEAR_CARD,
 ]
 
 taken = {}

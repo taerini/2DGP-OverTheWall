@@ -429,6 +429,7 @@ class Player:
         self.reel_mult = 1.0
         self.has_tornado = False
         self.has_spear = self.spear_equipped = False
+        self.spear_ammo = 0
         self.tornado_cd = TORNADO_CD
 
         self.cool = {'Q': 0.0, 'W': 0.0, 'E': 0.0}

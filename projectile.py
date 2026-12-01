@@ -7,6 +7,7 @@ import game_world
 import map_data
 import play_mode
 import render
+import sound
 from config import *
 
 
@@ -42,6 +43,12 @@ class ThunderSpear:
             self.y += self.uy * step
             return
         game_world.remove_object(self)
+        effect.thunder_spear_blast(self.tx, self.ty)
+        sound.sfx_at('thunder_spear_blast', self.tx)
+        if camera.visible(self.tx, self.tx, margin=100):
+            camera.shake(*THUNDER_SPEAR_BLAST_SHAKE)
+            play_mode.flash_t = max(play_mode.flash_t, 0.12)
+            play_mode.hitstop = max(play_mode.hitstop, 0.10)
         self.on_impact(self.tx, self.ty)
 
     def draw(self):
