@@ -217,7 +217,8 @@ GIANT_STRIKE_SFX = {
 SFX_VOLUME.update(titan_normal_strike=72, titan_eyes_strike=67, titan_erratic_lunge=82,
                   titan_climber_strike=67, titan_swarm_strike=61, titan_armed_strike=74, titan_grin_grab=85,
                   female_titan_kick=84, female_titan_slam=88, female_titan_spin=63,
-                  beast_rock_throw=82, beast_arm_smash=96, armored_titan_impact=92, colossal_wall_break=104)
+                  beast_rock_throw=82, beast_arm_smash=96, armored_titan_impact=92, colossal_wall_break=104,
+                  titan_grin_entrance=92)
 
 # 첫 보스(1구간 보스)를 쓰러뜨리기 전까지 나오는 일반 거인 수: {크기: 마리}. 다 나오면 보스를 잡을 때까지 더 안 나온다
 # (처음부터 길에 서 있는 거인 중 보스가 나오는 자리 앞쪽 것도 여기에 든다)
@@ -254,7 +255,7 @@ LAYER_WALL_CANNON, LAYER_BUILDING, LAYER_GIANT, LAYER_ALLY, LAYER_PLAYER, LAYER_
 ALL_ZONES = [
     dict(name='벽 밖 들판', bg=1, prop='pine', fx='dust', shafts=True,
          rim=(225, 232, 234), skin=(232, 222, 205), particle=(245, 245, 245), fog=(205, 214, 214),
-         gap=(430, 620), kind='normal', crowd=1.18,
+         gap=(430, 620), kind='normal', crowd=1.18, mid='grin', mid_at=0.8,
          story='성문이 열렸다. 넓은 들판 너머, 거인들이 걸어온다'),
     dict(name='거목의 숲', bg=2, prop='bigtree', fx='firefly', shafts=True,
          rim=(170, 225, 140), skin=(176, 196, 168), particle=(200, 255, 120), fog=(80, 120, 92),

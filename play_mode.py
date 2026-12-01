@@ -331,7 +331,8 @@ def update_spawns(dt):
         bosses_spawned.add(mid)
         g = spawn(mid, min(camera.x + camera.view_w() + 260, FORTRESS_X), lane=0, zone=z)
         g.waiting = False
-        hud.show_message(f'{g.mid}{josa_i(g.mid)} 나타났다!', 3.0)
+        if mid == 'grin':
+            sound.sfx('titan_grin_entrance')
     if boss and boss not in bosses_spawned:
         at = info.get('boss_at')
         if at is None:
