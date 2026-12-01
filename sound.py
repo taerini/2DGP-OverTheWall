@@ -1,6 +1,6 @@
 """배경 음악과 효과음. 같은 곡을 이미 틀고 있으면 처음부터 다시 틀지 않는다 (모드가 바뀌어도 이어서 흐르게)."""
 from pico2d import load_music, load_wav
-from sdl2.sdlmixer import (Mix_FadeInChannel, Mix_FadeInMusic, Mix_FadeOutMusic,
+from sdl2.sdlmixer import (Mix_FadeInChannel, Mix_FadeInMusic, Mix_FadeOutChannel, Mix_FadeOutMusic,
                            Mix_HaltChannel, Mix_HaltMusic, Mix_Pause, Mix_PauseMusic,
                            Mix_PlayingMusic, Mix_Resume, Mix_ResumeMusic)
 
@@ -88,17 +88,21 @@ def sfx_fade(name, fade_ms, volume=None):
         Mix_FadeInChannel(-1, w.wav, 0, fade_ms)
 
 
-def sfx_loop(name):
+def sfx_loop(name, fade_ms=140):
     """반복 중인 효과음을 끌 때 쓸 채널을 돌려준다."""
     w = _wav(name, None)
     if w is not None:
-        channel = Mix_FadeInChannel(-1, w.wav, -1, 140)
+        channel = Mix_FadeInChannel(-1, w.wav, -1, fade_ms)
         if channel >= 0:
             return channel
 
 
-def stop_sfx_loop(channel):
-    if channel is not None:
+def stop_sfx_loop(channel, fade_ms=0):
+    if channel is None:
+        return
+    if fade_ms > 0:
+        Mix_FadeOutChannel(channel, fade_ms)
+    else:
         Mix_HaltChannel(channel)
 
 

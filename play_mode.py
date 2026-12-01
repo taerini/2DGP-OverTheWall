@@ -480,11 +480,14 @@ def handle_events():
                 if event.type == SDL_MOUSEBUTTONDOWN:
                     set_mouse(event)
                 skip_intro()
+        elif player.riding:
+            if event.type == SDL_KEYDOWN and event.key == SDLK_RETURN:
+                stage.request_ending_return()
         elif event.type == SDL_KEYDOWN:
             if CAMERA_TEST and camera_test_key(event.key):
                 pass
-            elif player.dead or player.riding or camera.shots:
-                pass                                   # 쓰러진 뒤, 결말(말 타고 저절로 간다)에는 조작하지 않는다
+            elif player.dead or camera.shots:
+                pass                                   # 쓰러진 뒤나 카메라 연출 중에는 조작하지 않는다
             elif player.held:
                 if event.key == SDLK_SPACE:            # 거인 손에 붙잡힘: 스페이스바 연타로 빠져나온다
                     player.press_escape()

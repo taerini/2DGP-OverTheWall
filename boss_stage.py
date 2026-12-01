@@ -9,7 +9,7 @@ prepare('beast') 또는 prepare('ending') 이 구간(ZONES)을 바꾸고 play_mo
   아래층과 위층에 번갈아 증기를 뿜는다. 쓰러뜨리면 이야기 장면(s4_end) 뒤 3판으로.
 - 3판(결말): 이야기 장면 없이 걷는 장면. 들판 → 모래 언덕이 있는 모래밭 → 언덕 앞에 높은 벽이 길게 나타난다
   (벽 너머로는 언덕이 없다) → 벽 끝을 지나면 바다가 보인다.
-  대사는 화면 아래 자막으로 흐른다 (ENDING_LINES). 발판은 땅만 남긴다. 바닷가에 닿으면 마지막 자막 뒤 하얗게 바래며 타이틀로.
+  대사는 화면 아래 자막으로 흐른다 (ENDING_LINES). 바닷가에서는 파도 소리를 들으며 돌아갈 때까지 머무른다.
 구간 목록은 config.ZONES 를 그 자리에서 바꾼다 (다른 모듈이 같은 목록을 보고 있으므로). 타이틀로 돌아가면 reset 으로 1판 구간을 되돌린다.
 """
 import math
@@ -70,13 +70,15 @@ WALL_SEEN = 300.0         # 벽이 화면 오른쪽에서 이만큼 들어오면
 SEA_SEEN = 100.0          # 벽 끝 너머 바다가 이만큼 보이면 정적을 시작한다
 QUIET_TIME = 2.0          # 발굽을 멈춘 뒤 아무 소리 없는 시간
 WAVES_FADE = 4000          # 바다 소리가 서서히 커지는 시간 (ms)
-WAVES_TIME = 10.0         # 그다음 바다 소리만 들리는 시간. 지나면 '끝'
+WAVES_TIME = 5.0          # 파도 소리만 들려준 뒤 기록을 띄우기까지
+ENDING_RECORD_FADE = 2.5  # 바다가 보이도록 어둡게 덮고 기록이 떠오르는 시간
+ENDING_RECORD_SHADE = 140
 SUB_TIME = 4.2            # 자막 한 줄이 떠 있는 시간
 CINEMA_BAR = 96             # 결말: 위아래 검은 띠 높이
 SUB_TYPE = 26.0           # 자막이 써지는 빠르기 (초당 글자)
 SEA_AT = WALL_END + 900.0      # 결말: 벽 끝을 지나 이만큼 오면 바닷가 (끝)
 WALL_P = 0.6                   # 벽이 언덕보다 앞이라 언덕보다 조금 빨리 지나간다 (가로 시차)
-END_FADE = 3.0            # 마지막 자막 뒤 하얗게 바래는 시간
+END_FADE = 1.5            # 엔터를 누르면 파도와 화면이 사라지는 시간
 TALL_ZOOM = 0.6          # 초대형 판: 높은 층에 올랐을 때의 카메라 배율
 # 임시: 초대형 판에서 배율이 오르내리면 어지러워서, 변신 뒤에는 12층이 모두 보이는 화면으로 고정한다 (False 면 예전처럼)
 COLOSSAL_FIXED_VIEW = True
@@ -137,9 +139,8 @@ shown = set()             # 등장 연출을 이미 보여 준 보스
 sub = None                # 지금 자막 [말하는 사람, 대사, 지난 시간]
 sub_i = 0                 # 다음에 나올 걷기 자막
 wall_i = 0                # 다음에 나올 벽 대사
-quiet_t = None            # 바다가 보인 뒤 지난 시간 (정적 → 바다 소리 → 끝)
-waves_on = False
-end_said = False
+quiet_t = None            # 바다가 보인 뒤 지난 시간 (정적 → 파도 → 돌아가기 안내)
+ending_record = None      # 마지막 전투까지의 처치, 강화, 플레이 시간
 ending_loops = {}
 meadow_t = 0.0
 bird_i = 0
@@ -148,10 +149,11 @@ transform_x = 0.0
 transform_bolt = None
 
 
-def prepare(name):
+def prepare(name, *, record=None):
     """다음 판을 고른다. 넘어갈 모드(play_mode)를 돌려준다"""
-    global mode, beast_origin
+    global mode, beast_origin, ending_record
     mode, beast_origin = name, 0.0
+    ending_record = record
     import config
     config.ZONE_SHIFT = ZONE_W - SAND_AT if name == 'ending' else 0.0
     ZONE_STARTS[2] = SHIGANSHINA_START
@@ -254,9 +256,9 @@ def init(origin=0.0):
     play_mode.fortress.hidden = True            # 적 요새는 없다
     if not beast_origin:
         play_mode.wall.away = True              # 별도 판에서는 벽을 지키지 않는다
-    global sub, sub_i, wall_i, quiet_t, waves_on, end_said, meadow_t, bird_i
+    global sub, sub_i, wall_i, quiet_t, meadow_t, bird_i
     sub, sub_i, wall_i = None, 0, 0
-    quiet_t, waves_on, end_said = None, False, False
+    quiet_t = None
     meadow_t, bird_i = 0.0, 0
     play_mode.player.titan_locked = mode == 'ending'
     global pause_ambient_on_shot, spawn_paused
@@ -350,7 +352,8 @@ def update(dt):
         if done_t is None and boss is not None and not boss.alive():
             done_t = 0.0
             play_mode.hud.show_banner('초대형 거인 격파', '시간시나 탈환')
-            finish_to('s4_end', prepare_next('ending'))
+            record = (play_mode.kills, play_mode.upgrades_taken, play_mode.play_time)
+            finish_to('s4_end', prepare_next('ending', record=record))
     if done_t is not None:
         done_t += dt
 
@@ -703,11 +706,16 @@ def update_ending_audio(dt, p):
                 if bird_i < len(MEADOW_BIRD_TIMES) and meadow_t >= MEADOW_BIRD_TIMES[bird_i]:
                     sound.sfx('ending_bird')
                     bird_i += 1
+    elif quiet_t >= QUIET_TIME:
+        wanted.add('sea_waves')
     for name in tuple(ending_loops):
         if name not in wanted:
             sound.stop_sfx_loop(ending_loops.pop(name))
     for name in sorted(wanted - ending_loops.keys()):
-        ending_loops[name] = sound.sfx_loop(name)
+        if name == 'sea_waves':
+            ending_loops[name] = sound.sfx_loop(name, fade_ms=WAVES_FADE)
+        else:
+            ending_loops[name] = sound.sfx_loop(name)
 
 
 def stop_ending_audio():
@@ -723,9 +731,20 @@ def camera_focus(p):
     return p.x
 
 
+def ending_return_ready():
+    return quiet_t is not None and quiet_t >= QUIET_TIME + WAVES_TIME + ENDING_RECORD_FADE and done_t is None
+
+
+def request_ending_return():
+    global done_t
+    if mode == 'ending' and ending_return_ready():
+        done_t = 0.0
+        sound.stop_sfx_loop(ending_loops.get('sea_waves'), fade_ms=round(END_FADE * 1000))
+
+
 def update_ending(dt, p):
-    """초원에서 두 줄, 벽이 보이면 세 줄, 바다가 보이면 정적 → 바다 소리 10초 → '끝' → 하얗게 바래며 타이틀로"""
-    global sub_i, wall_i, done_t, quiet_t, waves_on, end_said
+    """바다가 보이면 정적 뒤 파도를 들려주고, 돌아가기 입력을 기다린다."""
+    global wall_i, quiet_t
     clear_giants()                              # 벽 밖에는 거인이 없다
     for a in list(game_world.objects(LAYER_ALLY)):   # 전투 중에만 쓰는 동료를 정리한다
         game_world.remove_object(a)
@@ -751,14 +770,8 @@ def update_ending(dt, p):
             stop_ending_audio()
         return
     quiet_t += dt
-    if quiet_t >= QUIET_TIME and not waves_on:  # 바다 소리만 10초
-        waves_on = True
-        sound.sfx_fade('sea_waves', WAVES_FADE)
-    if quiet_t >= QUIET_TIME + WAVES_TIME and not end_said:
-        end_said = True
-        say('', '끝')
-    elif end_said and free and done_t is None:
-        done_t = 0.0
+    if play_mode.demo.ON:
+        request_ending_return()
     if done_t is not None and done_t >= END_FADE:
         game_framework.change_mode(title())
 
@@ -802,16 +815,17 @@ def finish_to(script, after):
     play_mode.end_t = WIN_DELAY
 
 
-def prepare_next(name):
+def prepare_next(name, *, record=None):
     """이야기 장면이 끝나면 이어질 판 (이야기 장면이 시작될 때가 아니라 지금 정해 둔다)"""
-    return Next(name)
+    return Next(name, record)
 
 
 class Next:
     """이야기 장면 다음에 그 판을 준비하고 play_mode 를 시작하는 껍데기 모드"""
 
-    def __init__(self, name):
+    def __init__(self, name, record):
         self.name = name
+        self.record = record
 
     def init(self):
         pass
@@ -829,7 +843,7 @@ class Next:
         pass
 
     def update(self):
-        game_framework.change_mode(prepare(self.name))
+        game_framework.change_mode(prepare(self.name, record=self.record))
 
     def draw(self):
         pass
@@ -924,6 +938,23 @@ def draw_hud():
         return
     if sub is not None:
         draw_subtitle(*sub)
+    if quiet_t is None or quiet_t <= QUIET_TIME + WAVES_TIME:
         return
-    if done_t is not None:                      # 바닷가: 하얗게 바래며 끝난다
-        render.rect(0, 0, SCREEN_W, SCREEN_H, (255, 255, 255), min(255, 255 * done_t / END_FADE))
+
+    fade = min(1.0, (quiet_t - QUIET_TIME - WAVES_TIME) / ENDING_RECORD_FADE)
+    shade = camera.smooth(fade)
+    render.rect(0, 0, SCREEN_W, SCREEN_H, (10, 15, 24), ENDING_RECORD_SHADE * shade)
+    cx, cy = SCREEN_W / 2, SCREEN_H / 2
+    color = (245, 242, 236)
+    if ending_record is None:
+        render.text('엔딩 미리보기', cx, cy, 22, color, 'center', alpha=shade)
+    else:
+        kills, upgrades, seconds = ending_record
+        minutes, seconds = divmod(int(seconds), 60)
+        render.text('작전 기록', cx, cy + 34, 24, color, 'center', alpha=shade)
+        render.text(f'거인 처치 {kills}마리   ·   강화 {upgrades}회', cx, cy - 14, 19, color, 'center', alpha=shade)
+        render.text(f'클리어 시간  {minutes:02d}:{seconds:02d}', cx, cy - 50, 19, color, 'center', alpha=shade)
+    if ending_return_ready():
+        render.text('Enter · 타이틀로', cx, 34, 14, color, 'center', alpha=0.72)
+    if done_t is not None:
+        render.rect(0, 0, SCREEN_W, SCREEN_H, (0, 0, 0), min(255, 255 * done_t / END_FADE))
