@@ -79,7 +79,11 @@ END_FADE = 3.0            # 마지막 자막 뒤 하얗게 바래는 시간
 TALL_ZOOM = 0.6          # 초대형 판: 높은 층에 올랐을 때의 카메라 배율
 # 임시: 초대형 판에서 배율이 오르내리면 어지러워서, 변신 뒤에는 12층이 모두 보이는 화면으로 고정한다 (False 면 예전처럼)
 COLOSSAL_FIXED_VIEW = True
-COLOSSAL_VIEW_ZOOM = 0.5
+COLOSSAL_VIEW_ZOOM = 0.5      # 변신 뒤 처음 화면: 12층이 모두 보인다. 마우스 휠로 아래 범위 안에서 당기고 뺀다
+COLOSSAL_ZOOM_NEAR = FIELD_CAMERA_ZOOM   # 휠로 가장 당긴 화면: 평소 카메라
+COLOSSAL_ZOOM_FAR = max(camera.ZOOM_MIN, (SCREEN_H - LANE_Y[0]) / (LANE_BASE + LANE_GAP * 15 - LANE_Y[0]))  # 가장 뺀 화면: 15층 높이까지
+COLOSSAL_ZOOM_STEP = 0.1      # 휠 한 칸에 바뀌는 배율 비율
+colossal_zoom = COLOSSAL_VIEW_ZOOM
 COLOSSAL_VIEW_Y = LANE_Y[0] - LANE_Y[0] / COLOSSAL_VIEW_ZOOM   # 땅이 평소처럼 화면 바닥 바로 위에 온다
 COLOSSAL_OVERVIEW, COLOSSAL_OVERVIEW_Y = 0.36, -175   # 초대형 온몸 보기 (12층 키에 맞춰 머리 위로 약 330 여유)
 # 변신 연출: 다가가기 → 클로즈업과 대사 → 넓게 빼기 → 손 깨물기 → 번개 → 초대형
@@ -335,7 +339,7 @@ def update(dt):
         armor_stage.update_spear(dt)
         # 높은 층(계단)에 오르면 카메라를 빼서 초대형 그림이 덜 커 보이고 주변 계단도 보이게 한다
         if COLOSSAL_FIXED_VIEW:
-            camera.target_zoom = COLOSSAL_VIEW_ZOOM
+            camera.target_zoom = colossal_zoom
         else:
             camera.target_zoom = TALL_ZOOM if map_data.tall() and p.y > LANE_Y[FLOORS - 1] else 1.0
         boss = next((g for g in play_mode.giants() if g.kind == 'colossal'), None)
@@ -512,10 +516,24 @@ def update_beast_entrance(dt, beast):
         entrance_t = None
 
 
+def on_wheel(dy):
+    """초대형 거인전: 휠을 올리면 당기고(평소 카메라까지), 내리면 뺀다(15층 높이까지)."""
+    global colossal_zoom
+    if mode != 'colossal' or transform_t is not None or camera.shots:
+        return
+    colossal_zoom *= (1 + COLOSSAL_ZOOM_STEP) ** dy
+    colossal_zoom = max(COLOSSAL_ZOOM_FAR, min(COLOSSAL_ZOOM_NEAR, colossal_zoom))
+
+
 def fixed_view_y():
     """초대형 판(변신 뒤)은 12층이 모두 보이는 높이에 화면을 고정한다. 아니면 None."""
     if COLOSSAL_FIXED_VIEW and mode == 'colossal' and transform_t is None:
-        return COLOSSAL_VIEW_Y
+        z = camera.zoom
+        view_h = SCREEN_H / z
+        ground = LANE_Y[0] - LANE_Y[0] / z               # 땅이 화면 바닥 바로 위에 온다
+        top = LANE_BASE + LANE_GAP * 15 - view_h         # 15층 높이보다 위는 보이지 않게
+        follow = play_mode.player.y - view_h * 0.45      # 당긴 화면에서는 주인공 높이를 따라간다
+        return max(ground, min(follow, top))
     return None
 
 
@@ -566,6 +584,8 @@ def preview_colossal():
 
 def enter_colossal(armor_x, city_left):
     """갑옷 거인 뒤의 길을 열고, 같은 배경과 주인공을 둔 채 초대형 변신으로 이어진다."""
+    global colossal_zoom
+    colossal_zoom = COLOSSAL_VIEW_ZOOM
     global mode, spawn_paused, started, done_t, transform_t, transform_x, transform_bolt
     p = play_mode.player
     mode, spawn_paused, started, done_t = 'colossal', True, True, None
@@ -629,6 +649,8 @@ def update_colossal_transform(dt):
 
 def colossal_entrance(col):
     """단독 판에서도 온몸을 보여 준 뒤 주인공에게 돌아온다."""
+    global colossal_zoom
+    colossal_zoom = COLOSSAL_VIEW_ZOOM
     p = play_mode.player
     col.x = p.x + ENTRANCE_GAP
     col.speed = 0.0
@@ -893,7 +915,9 @@ def draw_hud():
                         draw_subtitle('', line, transform_t - start, end - start, COLOSSAL_SUB_TYPE)
                         break
                     start = end
-            elif play_mode.player.has_spear:
+            elif not camera.in_shot():
+                render.text('마우스 휠 · 화면 확대 / 축소', SCREEN_W / 2, 26, 16, (245, 242, 236), 'center')
+                if play_mode.player.has_spear:
                     from armor_stage import draw_spear_hud
                     draw_spear_hud()
         return

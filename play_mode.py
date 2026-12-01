@@ -468,6 +468,9 @@ def handle_events():
         elif event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
             pause_mode.open_menu(render_scene)
             return
+        elif event.type == SDL_MOUSEWHEEL:
+            if hasattr(stage, 'on_wheel'):
+                stage.on_wheel(event.y)               # 초대형 거인전: 휠로 카메라를 당기고 뺀다
         elif event.type == SDL_KEYDOWN and event.key == SDLK_RETURN and spear_guide.waiting_enter():
             spear_guide.press_enter()                 # 뇌창 사용법: Enter 로 다음 장면
         elif event.type == SDL_MOUSEMOTION:
