@@ -618,7 +618,7 @@ def update_battle_bgm():
 
 
 def update():
-    global play_time, end_t, pending_upgrades, upgrades_taken, hitstop, flash_t
+    global play_time, end_t, pending_upgrades, hitstop, flash_t
     dt = game_framework.frame_time
     ripple.update(dt)
     titan_mod.update_overlay(dt)
@@ -666,7 +666,6 @@ def update():
         elif (pending_upgrades > 0 and not camera.shots and not demo.ON and not player.riding
               and not getattr(stage, 'female_defeated', False)):
             pending_upgrades -= 1
-            upgrades_taken += 1
             game_framework.push_mode(upgrade_mode)
     else:
         end_t -= dt

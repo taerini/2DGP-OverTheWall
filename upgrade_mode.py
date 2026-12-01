@@ -73,6 +73,9 @@ def card_rect(i):
 def init():
     global choices, hover, t, chosen
     choices = upgrade.roll()
+    if not choices:
+        game_framework.pop_mode()  # 고를 수 있는 카드가 없으면 빈 선택 화면을 띄우지 않는다
+        return
     hover = -1
     t = 0.0
     chosen = False
@@ -96,6 +99,7 @@ def choose(i):
         return False
     chosen = True
     upgrade.apply(choices[i])
+    play_mode.upgrades_taken += 1
     play_mode.hud.show_message(f'{choices[i][0]}: {choices[i][1]}', 2.0)
     game_framework.pop_mode()
     return True
