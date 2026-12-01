@@ -15,6 +15,7 @@ BOSS_NAPE_H = {'smart': 505, 'grin': 396, 'colossal': LANE_Y[-1] - LANE_Y[0] + 3
 ANCHOR_H = 101               # 길에서 와이어 거는 점까지 높이 (가장 높게)
 ANCHOR_LOW = 30              # 가장 낮게. 이 사이에서 클릭한 높이에 건다
 FIELD_CAMERA_ZOOM = 0.96    # 최상층 구조물 위까지 조금 여유 있게 보여 주는 배율
+BOSS_ENTRANCE_ZOOM_SCALE = 0.92  # 여성형·짐승 등장 때 검은 띠 안에 여유를 주는 배율 비율
 
 GRAVITY = 1500.0
 

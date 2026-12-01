@@ -400,7 +400,7 @@ entrance_t = None         # 짐승 등장 연출이 시작되고 지난 시간 (
 
 
 def beast_entrance(beast):
-    """짐승 거인 등장: 검은 띠 → 평소 시야 그대로 판 끝에 선 짐승까지 옮겨 가고 → 바위를 던지는 모습 → 주인공에게 돌아온다"""
+    """검은 띠 안에서 짐승을 보여 주고, 던진 바위를 따라 주인공에게 돌아온다."""
     global entrance_t
     global rock_x
     entrance_t, rock_x = 0.0, None
@@ -415,10 +415,11 @@ def beast_entrance(beast):
     p = play_mode.player                        # 연출 동안 멈춰 있으니 지금 자리 앞에 떨어진다
     beast.throw_target = (p.x + BEAST_ROCK_AHEAD, LANE_Y[0])
     beast.throw_glide = (BEAST_ROCK_T, BEAST_ROCK_TOP)
-    y = -(camera.BAR_H + 12)                     # 땅이 아래 검은 띠에 가리지 않게 카메라를 조금 내린다
-    beast_y = max(y, beast.y + beast.size * 1.1 + camera.BAR_H - SCREEN_H)  # 커진 짐승의 머리와 던지는 손을 보여 준다
-    camera.play([dict(x=beast.x, zoom=1.0, y=beast_y, move=BEAST_PAN, hold=BEAST_HOLD),
-                 dict(track=cut_rock_x, zoom=1.0, y=y, move=beast.throw_glide[0]),      # 날아가는 바위를 따라 주인공 쪽으로
+    zoom = max(camera.ZOOM_MIN, camera.target_zoom * BOSS_ENTRANCE_ZOOM_SCALE)
+    y = camera.letterbox_floor_y(LANE_Y[0], zoom)
+    beast_y = max(y, beast.y + beast.size * 1.1 - (SCREEN_H - camera.bar_h) / zoom)
+    camera.play([dict(x=beast.x, zoom=zoom, y=beast_y, move=BEAST_PAN, hold=BEAST_HOLD),
+                 dict(track=cut_rock_x, zoom=zoom, y=y, move=beast.throw_glide[0]),      # 날아가는 바위를 따라 주인공 쪽으로
                  dict(x=None, zoom=camera.target_zoom, move=BEAST_BACK)])          # 바위가 부서진 뒤 원래 자리로
     play_mode.hud.show_banner('짐승 거인', '붉은 낙하 표시를 피하며 거인과 싸워라')
 

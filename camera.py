@@ -62,6 +62,11 @@ def center_x():
     return x + view_w() / 2
 
 
+def letterbox_floor_y(ground, scale):
+    """땅이 아래 검은 띠보다 조금 위에 보이도록 잡는 카메라 높이."""
+    return ground - (bar_h + 12) / scale
+
+
 def clamp_x(v):
     return max(MIN_X, min(right_edge - view_w(), v))
 

@@ -228,8 +228,9 @@ def spawn_female(p):
     """화면 오른쪽 밖에서 출발해 주인공 앞까지 달려온다."""
     global female, spawn_paused
     stop_x = p.x + FOREST_FEMALE_LEAD
-    reveal_zoom = camera.zoom
-    follow_right = p.x + camera.view_w() * (1 - camera.follow_at)
+    reveal_zoom = max(camera.ZOOM_MIN, camera.target_zoom * BOSS_ENTRANCE_ZOOM_SCALE)
+    reveal_y = camera.letterbox_floor_y(LANE_Y[0], reveal_zoom)
+    follow_right = p.x + SCREEN_W / reveal_zoom * (1 - camera.follow_at)
     right_edge = max(camera.x + camera.view_w(), follow_right)
     female = play_mode.spawn('smart', right_edge, lane=0)
     half_width = female.sh.cell * female.scale / 2
@@ -241,7 +242,7 @@ def spawn_female(p):
     sound.sfx('giant_attack')
     pan = 0.65
     run_time = (female.x - stop_x) / FOREST_FEMALE_ENTRY_SPEED
-    camera.play([dict(x=None, zoom=reveal_zoom, move=pan, hold=max(0.0, run_time + 0.25 - pan))])
+    camera.play([dict(x=None, zoom=reveal_zoom, y=reveal_y, move=pan, hold=max(0.0, run_time + 0.25 - pan))])
 
 
 # ------------------------------------------------ 그리기
