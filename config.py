@@ -198,7 +198,7 @@ BEAST_GROUP_INTERVAL = 0.38  # 같은 무리의 거인이 출발하는 사이 �
 BEAST_GIANT_PACE = 1.75      # 짐승 거인 판에서 일반 거인이 달리는 속도 배율
 BEAST_GUARD_INTERVAL = 0.65  # 후속 호위는 한 마리씩 이 간격으로 들어온다
 MUTE = False                  # True 면 배경 음악과 효과음을 모두 끈다
-CAMERA_TEST = True            # 카메라 시험 키: - 뒤로 빼기, = 당기기, 0 되돌리기, C 연출 (짐승 거인 등장처럼)
+CAMERA_TEST = False           # 카메라 시험 키: - 뒤로 빼기, = 당기기, 0 되돌리기, C 연출 (짐승 거인 등장처럼)
 BGM_VOLUME = 80               # 배경 음악 크기 (0~128)
 BATTLE_BGM_VOLUME = {'boss': 62, 'colossal': 66}
 MID_BOSS_BGM_RANGE = 1550.0    # 중간 보스가 보이기 직전에 전투곡을 시작하는 거리
