@@ -40,7 +40,7 @@
 | --- | --- | --- |
 | ![3D 공간](docs/images/layer_1_3d.jpeg) | ![5층 구조](docs/images/layer_2_floors.jpeg) | ![층에서 베기](docs/images/layer_3_slash.jpeg) |
 
-층 = 바닥(앞뒤 위치) + 벽(베는 높이). 변환 과정 영상은 `OverTheWall_GitHub/docs/media/`에 있다.
+층 = 바닥(앞뒤 위치) + 벽(베는 높이). 변환 과정 영상은 `docs/media/`에 있다.
 
 ### 2.3 차별성
 

@@ -7,7 +7,9 @@
 
 ## 문서
 - [PRD.md](PRD.md): 게임 기획 요구사항 (최종 목표)
-- `OverTheWall_GitHub/docs/`: 기획서, 1차 발표 PPT, 층 구조 변환 영상
+- `docs/발표자료/`: 기획서, 1·2·3차 발표 자료
+- `docs/media/`: 층 구조 변환 영상
+- `git-audit-report.html`: audit.py로 만든 Git 개발 통계 보고서
 
 ## 실행 방법
 ```bash
