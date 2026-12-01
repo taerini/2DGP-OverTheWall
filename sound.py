@@ -1,7 +1,8 @@
 """배경 음악과 효과음. 같은 곡을 이미 틀고 있으면 처음부터 다시 틀지 않는다 (모드가 바뀌어도 이어서 흐르게)."""
 from pico2d import load_music, load_wav
 from sdl2.sdlmixer import (Mix_FadeInChannel, Mix_FadeInMusic, Mix_FadeOutMusic,
-                           Mix_HaltChannel, Mix_HaltMusic, Mix_PlayingMusic)
+                           Mix_HaltChannel, Mix_HaltMusic, Mix_Pause, Mix_PauseMusic,
+                           Mix_PlayingMusic, Mix_Resume, Mix_ResumeMusic)
 
 import camera
 from config import BGM_VOLUME, MUTE, SFX_VOLUME
@@ -38,6 +39,20 @@ def stop_bgm(fade_ms=1000):
         _now = None
     elif fade_ms == 0 and Mix_PlayingMusic():
         Mix_HaltMusic()
+
+
+def pause_audio():
+    Mix_PauseMusic()
+    Mix_Pause(-1)
+
+
+def resume_audio():
+    Mix_ResumeMusic()
+    Mix_Resume(-1)
+
+
+def stop_effects():
+    Mix_HaltChannel(-1)
 
 
 # ------------------------------------------------ 효과음 (resource/sfx/<name>.wav, PixelLab 으로 만든 소리)

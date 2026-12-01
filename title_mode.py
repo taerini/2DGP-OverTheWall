@@ -35,6 +35,15 @@ def resume():
     pass
 
 
+def start_game():
+    import boss_stage
+
+    boss_stage.reset()
+    story_mode.prepare('prologue', play_mode)
+    game_framework.change_mode(story_mode)
+    sound.play_bgm('title')
+
+
 def handle_events():
     for event in get_events():
         if event.type == SDL_QUIT:
@@ -54,8 +63,8 @@ def handle_events():
             return
         elif t > 0.4 and (event.type == SDL_MOUSEBUTTONDOWN or
                           (event.type == SDL_KEYDOWN and event.key in (SDLK_SPACE, SDLK_RETURN))):
-            story_mode.prepare('prologue', play_mode)        # 지난 이야기를 본 뒤 1판(벽 외 조사)
-            game_framework.change_mode(story_mode)
+            start_game()
+            return
 
 
 def update():

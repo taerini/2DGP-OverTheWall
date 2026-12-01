@@ -1,6 +1,7 @@
 from pico2d import *
 
 import game_framework
+import pause_mode
 import play_mode
 import render
 import upgrade
@@ -91,11 +92,13 @@ def resume():
 
 def choose(i):
     global chosen
-    if not chosen and 0 <= i < len(choices) and t > 0.25:   # 한 프레임에 입력이 겹쳐도 한 번만 고른다
-        chosen = True
-        upgrade.apply(choices[i])
-        play_mode.hud.show_message(f'{choices[i][0]}: {choices[i][1]}', 2.0)
-        game_framework.pop_mode()
+    if chosen or not 0 <= i < len(choices) or t <= 0.25:   # 한 프레임에 입력이 겹쳐도 한 번만 고른다
+        return False
+    chosen = True
+    upgrade.apply(choices[i])
+    play_mode.hud.show_message(f'{choices[i][0]}: {choices[i][1]}', 2.0)
+    game_framework.pop_mode()
+    return True
 
 
 def pick_at(x, y):
@@ -111,13 +114,18 @@ def handle_events():
     for event in get_events():
         if event.type == SDL_QUIT:
             game_framework.quit()
+        elif event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
+            pause_mode.open_menu(render_scene)
+            return
         elif event.type == SDL_KEYDOWN and event.key in (SDLK_1, SDLK_2, SDLK_3):
-            choose(event.key - SDLK_1)
+            if choose(event.key - SDLK_1):
+                return
         elif event.type == SDL_MOUSEMOTION:
             hover = pick_at(event.x, SCREEN_H - 1 - event.y)
             play_mode.set_mouse(event)
         elif event.type == SDL_MOUSEBUTTONDOWN and event.button == SDL_BUTTON_LEFT:
-            choose(pick_at(event.x, SCREEN_H - 1 - event.y))
+            if choose(pick_at(event.x, SCREEN_H - 1 - event.y)):
+                return
 
 
 def update():
@@ -127,6 +135,11 @@ def update():
 
 def draw():
     clear_canvas()
+    render_scene()
+    update_canvas()
+
+
+def render_scene():
     play_mode.render_scene()
     render.rect(0, 0, SCREEN_W, SCREEN_H, (0, 0, 0), 160)
     render.text('강화 선택', SCREEN_W / 2, 600, 34, (245, 240, 230), 'center', FONT_TITLE)
@@ -134,7 +147,6 @@ def draw():
     render.text(f'{keys} 키 또는 클릭', SCREEN_W / 2, 562, 15, (200, 200, 200), 'center')
     for i, (name, desc, _, _, _) in enumerate(choices):
         draw_card(i, name, desc)
-    update_canvas()
 
 
 def draw_card(i, name, desc):

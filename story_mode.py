@@ -11,6 +11,7 @@ from pico2d import *
 
 import demo
 import game_framework
+import pause_mode
 import render
 from config import *
 
@@ -176,7 +177,11 @@ def handle_events():
         if event.type == SDL_QUIT:
             game_framework.quit()
         elif event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
+            pause_mode.open_menu(render_scene)
+            return
+        elif event.type == SDL_KEYDOWN and event.key == SDLK_TAB:
             done()
+            return
         elif event.type == SDL_MOUSEBUTTONDOWN or (event.type == SDL_KEYDOWN and event.key in (SDLK_SPACE, SDLK_RETURN)):
             advance()
 
@@ -216,6 +221,11 @@ def wrap(text, width):
 
 def draw():
     clear_canvas()
+    render_scene()
+    update_canvas()
+
+
+def render_scene():
     render.rect(0, 0, SCREEN_W, SCREEN_H, (8, 8, 11), 255)
     n, who, text, scene = lines[i]
     revealing_flashback = fade_t > 0 and flashback_entry(i)
@@ -238,7 +248,7 @@ def draw():
         y -= 30
     if fade_out_t == 0 and shown() >= len(text):
         render.text('클릭 · 스페이스', cx + IMG_W / 2 - 24, 40, 13, (150, 146, 138), 'right', shadow=False)
-    render.text('ESC 건너뛰기', SCREEN_W - 20, SCREEN_H - 24, 12, (110, 108, 104), 'right', shadow=False)
+    render.text('Tab 건너뛰기', SCREEN_W - 20, SCREEN_H - 24, 12, (110, 108, 104), 'right', shadow=False)
     if fade_out_t > 0:
         if at_prologue_end():
             opacity = min(1.0, (PROLOGUE_END_FADE + PROLOGUE_END_HOLD - fade_out_t) / PROLOGUE_END_FADE)
@@ -248,4 +258,3 @@ def draw():
     elif fade_t > 0:
         duration = FLASHBACK_FADE_IN if revealing_flashback else FADE
         render.rect(0, 0, SCREEN_W, SCREEN_H, (0, 0, 0), 255 * fade_t / duration)
-    update_canvas()

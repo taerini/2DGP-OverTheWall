@@ -22,6 +22,7 @@ import demo
 import effect
 import game_framework
 import game_world
+import pause_mode
 import render
 import sound
 import titan as titan_mod
@@ -251,7 +252,8 @@ def pause():
 
 
 def resume():
-    pass
+    global guard_key
+    guard_key = bool(SDL_GetKeyboardFocus() and SDL_GetKeyboardState(None)[SDL_SCANCODE_A])
 
 
 def show_banner(title, sub=''):
@@ -268,8 +270,8 @@ def handle_events():
         if event.type == SDL_QUIT:
             game_framework.quit()
         elif event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
-            import title_mode
-            game_framework.change_mode(title_mode)
+            pause_mode.open_menu(render_scene)
+            return
         elif event.type in (SDL_MOUSEMOTION, SDL_MOUSEBUTTONDOWN):
             win_mx = event.x
         elif event.type == SDL_KEYDOWN:
@@ -876,6 +878,11 @@ def update_camera(dt):
 # ------------------------------------------------ 그리기
 def draw():
     clear_canvas()
+    render_scene()
+    update_canvas()
+
+
+def render_scene():
     camera.screen_scale()
     draw_back()
     camera.world_scale()
@@ -898,7 +905,6 @@ def draw():
     if flash_t > 0:
         render.rect(0, 0, SCREEN_W, SCREEN_H, (255, 250, 240), 200 * flash_t / 0.15)
     draw_hud()
-    update_canvas()
 
 
 def draw_armor_warning():

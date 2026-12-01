@@ -9,6 +9,7 @@ import effect
 import game_framework
 import game_world
 import map_data
+import pause_mode
 import render
 import result_mode
 import ripple
@@ -17,7 +18,6 @@ import stage1
 stage = stage1        # boss_stage.prepare가 다음 판의 규칙을 고른다
 import titan as titan_mod
 import sound
-import title_mode
 import upgrade
 import upgrade_mode
 import wall_view
@@ -467,19 +467,18 @@ def handle_events():
     for event in get_events():
         if event.type == SDL_QUIT:
             game_framework.quit()
+        elif event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
+            pause_mode.open_menu(render_scene)
+            return
         elif event.type == SDL_MOUSEMOTION:
             set_mouse(event)
         elif in_intro():
-            if event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
-                game_framework.change_mode(title_mode)
-            elif event.type == SDL_MOUSEBUTTONDOWN or (event.type == SDL_KEYDOWN and event.key in (SDLK_SPACE, SDLK_RETURN)):
+            if event.type == SDL_MOUSEBUTTONDOWN or (event.type == SDL_KEYDOWN and event.key in (SDLK_SPACE, SDLK_RETURN)):
                 if event.type == SDL_MOUSEBUTTONDOWN:
                     set_mouse(event)
                 skip_intro()
         elif event.type == SDL_KEYDOWN:
-            if event.key == SDLK_ESCAPE:
-                game_framework.change_mode(title_mode)
-            elif CAMERA_TEST and camera_test_key(event.key):
+            if CAMERA_TEST and camera_test_key(event.key):
                 pass
             elif player.dead or player.riding or camera.shots:
                 pass                                   # 쓰러진 뒤, 결말(말 타고 저절로 간다)에는 조작하지 않는다
