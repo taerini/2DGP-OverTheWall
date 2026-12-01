@@ -66,13 +66,16 @@ def fade(start, dur=0.6):
 
 def ready_t():
     """이 시간이 지나야 클릭으로 타이틀에 돌아갈 수 있다 (엔딩 문장은 끝까지 읽을 시간을 준다)"""
-    return ENDING_LINE_START + ENDING_LINE_GAP * len(ending['lines']) + ENDING_HOLD if ending else 1.8
+    if not ending:
+        return 1.8
+    last_line = ENDING_LINE_START + ENDING_LINE_GAP * (len(ending['lines']) - 1)
+    return last_line + ENDING_LINE_FADE + ENDING_HOLD
 
 
-ENDING_LINE_START = 2.0   # 엔딩 문장 첫 줄이 떠오르기 시작하는 때 (초). 어둠 속 피아노를 잠시 먼저 듣는다
-ENDING_LINE_GAP = 4.0     # 다음 줄이 떠오르기까지 (초)
-ENDING_LINE_FADE = 2.5    # 한 줄이 떠오르는 데 걸리는 시간 (초)
-ENDING_HOLD = 3.0         # 마지막 줄이 다 뜬 뒤 기록과 돌아가기 안내가 나오기까지 더 머무는 시간 (초)
+ENDING_LINE_START = 1.2   # 패배 화면에 첫 줄이 떠오르기 시작하는 때 (초)
+ENDING_LINE_GAP = 3.0     # 다음 줄이 떠오르기까지 (초)
+ENDING_LINE_FADE = 1.7    # 한 줄이 떠오르는 데 걸리는 시간 (초)
+ENDING_HOLD = 2.2         # 마지막 줄이 다 뜬 뒤 타이틀로 돌아갈 수 있기까지의 시간 (초)
 
 
 def draw_ending():

@@ -109,8 +109,8 @@ def body_juice(g, y, face, killed, big=True):
         camera.shake(0.1, 4)
 
 
-DEATH_FADE = (0.5, 2.2)     # 쓰러진 뒤 (이만큼 지나서, 이 시간 동안) 화면이 점점 어두워진다
-DEATH_END = 3.3             # 쓰러진 뒤 결과 화면으로 넘어가기까지 (어두워진 뒤 잠깐 머문다)
+DEATH_FADE = (0.5, 1.9)     # 쓰러진 뒤 (이만큼 지나서, 이 시간 동안) 화면이 점점 어두워진다
+DEATH_END = 2.8             # 쓰러진 뒤 결과 화면으로 넘어가기까지 (어두워진 뒤 잠깐 머문다)
 
 
 def on_player_down():
@@ -121,8 +121,7 @@ def on_player_down():
         hitstop = max(hitstop, 0.15)       # 마지막 한 방에 잠깐 멈칫
         camera.shake(0.6)
         result_mode.set_result(False, kills, upgrades_taken, play_time, 'dead', zone_of(player.x))
-        if result_mode.ending:
-            sound.stop_bgm(2500)           # 엔딩 곡이 나오기 전에, 어두워지는 동안 지금 곡을 천천히 줄인다
+        sound.stop_bgm(2500 if result_mode.ending else 1200)
 
 
 def death_dark():
@@ -662,6 +661,7 @@ def update():
         elif wall.hp <= 0:
             end_t = 2.0
             camera.shake(1.0)
+            sound.stop_bgm(1200)
             result_mode.set_result(False, kills, upgrades_taken, play_time)
         elif (pending_upgrades > 0 and not camera.shots and not demo.ON and not player.riding
               and not getattr(stage, 'female_defeated', False)):
