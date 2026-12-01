@@ -13,7 +13,7 @@ import render
 import sound
 from config import *
 from giant import DEAD_FADE, Giant
-from projectile import Rock, ThunderSpear
+from projectile import ThunderSpear
 
 
 mode = 'armor'
@@ -312,7 +312,6 @@ class ArmorGiant(Giant):
         self.high_t = 0.0
         self.feint_cd = 1.0
         self.can_feint = False
-        self.slam_debris = False
         self.pending_crack = False
         self.attack_count = 0
         self.age = self.warn = self.travel = 0.0
@@ -481,7 +480,6 @@ class ArmorGiant(Giant):
         self.near_miss = False
         self.can_feint = (name == 'charge' and self.enraged and self.feint_cd <= 0
                           and abs(p.x - self.x) <= 590 and self.rng.random() < 0.55)
-        self.slam_debris = name == 'slam' and self.enraged and self.rng.random() < 0.65
         self.dust_t = 0.0
         low, middle, high = 0.0, LANE_Y[3] - 15, LANE_Y[-1] + LANE_GAP
         if name == 'charge':
@@ -555,8 +553,6 @@ class ArmorGiant(Giant):
             if name not in ('charge', 'stomp'):
                 self.check_player(p, self.zones)
             self.strike_effect(name)
-            if self.slam_debris:
-                self.throw_debris(p)
         _, recovery, _ = ARMOR_ARENA_PATTERNS[name]
         if self.age >= strike_time + recovery:
             self.combo_hit |= self.connected
@@ -572,16 +568,6 @@ class ArmorGiant(Giant):
             else:
                 self.follow_pending = False
                 self.cooldown = self.rng.uniform(0.25, 0.58) if self.enraged else self.rng.uniform(0.40, 0.72)
-
-    def throw_debris(self, p):
-        top = min(p.floor(), TOP_FLOOR)
-        aim = p.x + max(-180, min(180, p.vx * 0.38))
-        side = 1 if p.vx > 0 else -1 if p.vx < 0 else self.dir
-        for offset, flight in ((0, 0.88), (side * 230, 1.17)):
-            x = max(arena[0], min(arena[1], aim + offset))
-            lane = next(i for i in range(top, -1, -1) if map_data.segment_at(i, x))
-            rock = Rock(x, LANE_Y[TOP_FLOOR] + 260, x, LANE_Y[lane], size=37.0, flight=flight, lane=lane)
-            game_world.add_object(rock, LAYER_PROJECTILE)
 
     def strike_effect(self, name):
         left, low, right, high = self.zones[0]
