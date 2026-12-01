@@ -148,6 +148,7 @@ FEM_SLAM_TIME = 1.20
 FEM_SLAM_ACTIVE = (5, 8)      # 주먹이 위에서 앞으로 내려오는 프레임
 FEM_SLAM_RADIUS = 52.0        # 주먹에 맞는 범위와 조준 여유
 FEM_SLAM_SWEEP_X = 125.0      # 전방 내려치기 가로 판정의 여유
+FEM_KICK_DAMAGE_SCALE = 0.84  # 여성형 돌려차기 피해 25 → 21
 BEAST_ROCK_ALLY_CHANCE = 0.20 # 투석이 동료를 노리거나 범위 안의 동료에게 맞을 확률
 BEAST_THROW_GAP = 2.4        # 짐승 거인의 투척 대기 시간
 BEAST_THROW_R = 2500.0       # 화면 밖 투석에서 짐승의 직접 투척으로 바뀌는 거리

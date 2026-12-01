@@ -669,10 +669,10 @@ class Player:
         camera.shake(0.2)
         self.state_machine.handle_event(('FALL', None))
 
-    def hurt(self, src_x, n=1):
+    def hurt(self, src_x, n=1, *, damage_scale=1.0):
         if self.invuln > 0 or self.held:
             return
-        dmg = HIT_DMG.get(n, 15.0 * n)
+        dmg = HIT_DMG.get(n, 15.0 * n) * damage_scale
         self.hp = max(0.0, self.hp - dmg)
         self.safe_t = 0.0
         self.invuln = 1.0

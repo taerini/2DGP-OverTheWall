@@ -1387,7 +1387,8 @@ class Giant:
                 if self.holder() and play_mode.player.grab_by(self):
                     self.state, self.state_t = 'hold', HOLD_TIME
                     return
-                play_mode.player.hurt(self.x, self.power())
+                damage_scale = FEM_KICK_DAMAGE_SCALE if self.kind == 'smart' else 1.0
+                play_mode.player.hurt(self.x, self.power(), damage_scale=damage_scale)
             for a in play_mode.allies():
                 if self.in_grab_zone(*a.center(), GRAB_FRONT, 20):
                     a.hurt(self.x)
