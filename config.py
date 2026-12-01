@@ -212,7 +212,7 @@ SFX_VOLUME.update(ending_hooves_group=64, ending_grass=20, ending_bird=70, endin
 SFX_VOLUME.update(thunder_spear_launch=76, thunder_spear_blast=104, armor_attack_windup=68, female_titan_roar=99,
                   thunder_spear_equip=80, blade_draw=72, colossal_steam=82, colossal_step=100)
 GIANT_STRIKE_SFX = {
-    'normal': 'titan_normal_strike', 'eyes': 'titan_eyes_strike', 'erratic': 'titan_erratic_lunge',
+    'normal': 'titan_normal_strike', 'eyes': 'titan_eyes_strike', 'erratic': None,   # 기행종: 소리 없음
     'climber': 'titan_climber_strike', 'swarm': 'titan_swarm_strike', 'armed': 'titan_armed_strike',
     'grin': 'titan_grin_grab', 'smart': 'female_titan_kick', 'thrower': 'beast_arm_smash',
 }

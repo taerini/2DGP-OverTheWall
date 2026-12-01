@@ -1382,7 +1382,9 @@ class Giant:
 
     def play_strike_sound(self):
         kind = 'eyes' if self.kind == 'normal' and self.sh is SHEETS['eyes'] else self.kind
-        sound.sfx_at(GIANT_STRIKE_SFX.get(kind, 'giant_attack'), self.x)
+        name = GIANT_STRIKE_SFX.get(kind, 'giant_attack')
+        if name:                                  # None 이면 소리를 내지 않는다
+            sound.sfx_at(name, self.x)
 
     def swat_r(self):
         """목 뒤 후려치기가 닿는 반지름 (목덜미 중심)"""
