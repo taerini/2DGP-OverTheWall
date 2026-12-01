@@ -444,6 +444,8 @@ def spawn_preset_giants():
 def finish():
     if player.riding:
         stage.stop_ending_audio()
+    for g in giants():
+        g.stop_swing_sound()
     game_world.clear()
 
 

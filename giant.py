@@ -241,6 +241,7 @@ class Giant:
         self.slam_hit = set()                    # 내려치기 한 번에 맞은 대상
         self.roared = False                      # 이번 포효가 터졌나
         self.spin = 0.0                          # 와이어 각도
+        self.swing_channel = None                # 와이어 돌리기 효과음 채널
         self.rally_t, self.rally_x = 0.0, 0.0    # 포효를 듣고 보스 곁으로 모이는 남은 시간, 모일 자리
         self.rally_pace, self.rally_left = RUN_MULT * RALLY_SPEED, False
         self.run_pace = RUN_MULT
@@ -674,6 +675,7 @@ class Giant:
         return dmg, False
 
     def start_kneel(self):
+        self.stop_swing_sound()
         if self.kneel_t <= 0:
             self.kneel_age = 0.0
             camera.shake(0.08 * self.k)
@@ -687,6 +689,7 @@ class Giant:
         self.flinch_px = d * self.size * GIANT_FLINCH * (2 if big else 1)
 
     def die(self):
+        self.stop_swing_sound()
         # 주저앉은 채 죽으면 일어서는 장면 없이 무릎 꿇은 모션부터 엎어진다
         self.state, self.state_t = 'dead', DEATH_FRAME * 2 if self.kneel_t > 0 else 0.0
         self.kneel_t = 0.0
@@ -926,7 +929,6 @@ class Giant:
         self.dir = 1 if p.x > self.x else -1
         self.state, self.state_t, self.spin = 'swing', SWING_TIME, 0.0      # 평소 전용 공격은 와이어 돌리기
         self.fem_last_attack = 'swing'
-        sound.sfx_at('female_titan_spin', self.x)
         return True
 
     def slam_fists(self):
@@ -1002,6 +1004,8 @@ class Giant:
 
     def update_swing(self, dt):
         """와이어 끝에 매단 병사를 화면과 나란한 원으로 빠르게 돌리며 주인공 쪽으로 걷는다. 원에 닿으면 맞는다"""
+        if self.state_t > 0 and self.swing_channel is None and camera.visible(self.x, self.x, 200):
+            self.swing_channel = sound.sfx_loop('female_titan_spin', fade_ms=90)
         p = play_mode.player
         self.spin += SWING_SPIN * dt
         if abs(p.x - self.x) > self.size * 0.15:
@@ -1018,6 +1022,11 @@ class Giant:
             effect.add(effect.Spark(px, py, (255, 200, 170)))
         if self.state_t <= 0:
             self.state = 'walk'
+            self.stop_swing_sound(fade_ms=70)
+
+    def stop_swing_sound(self, fade_ms=0):
+        sound.stop_sfx_loop(self.swing_channel, fade_ms=fade_ms)
+        self.swing_channel = None
 
     def draw_swing(self):
         """얇은 와이어와 매달린 병사, 그리고 빨리 돌아 원처럼 보이는 잔상"""
