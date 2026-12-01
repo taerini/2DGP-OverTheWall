@@ -3,7 +3,7 @@
 resource/rock_src/ 에 받아 둔 그림을 묶는다.
 - rock_0~4.png: 바위 5종 (색은 같고 모양만 조금씩 다르다). 64×64
 - break_0~4/frame_001~008.png: 바위마다 땅에 떨어져 부서지는 8장. 128×128, 바위가 칸 아래 가운데에 놓여 있다
-- warning.png: 투명 배경의 낙하 경고 아이콘. --warning으로 이 그림만 다시 만든다
+- 낙하 경고 아이콘은 픽셀 격자로 그린다. --warning으로 이 그림만 다시 만든다
 
 실행: python tools/make_rocks.py
   →  resource/rock.png (한 줄에 바위 5종), resource/rock_break.png (줄마다 바위 하나의 부서지기 8장),
@@ -54,8 +54,30 @@ def main():
 
 
 def make_warning():
-    image = Image.open(os.path.join(SRC, 'warning.png')).convert('RGBA')
-    image.crop(image.getbbox()).save(os.path.join(OUT, 'rock_warning.png'))
+    pixels = (
+        '..#######..',
+        '.#########.',
+        '###########',
+        '###########',
+        '.#########.',
+        '.#########.',
+        '..#######..',
+        '..#######..',
+        '...#####...',
+        '...#####...',
+        '....###....',
+        '...........',
+        '...........',
+        '...#####...',
+        '..#######..',
+        '...#####...',
+    )
+    image = Image.new('RGBA', (len(pixels[0]), len(pixels)))
+    for y, row in enumerate(pixels):
+        for x, pixel in enumerate(row):
+            if pixel == '#':
+                image.putpixel((x, y), (255, 68, 53, 255))
+    image.save(os.path.join(OUT, 'rock_warning.png'))
 
 
 if __name__ == '__main__':

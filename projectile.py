@@ -128,6 +128,7 @@ class Rock:
         self.t = 0.0
         self.tx, self.ty = tx, ty
         self.mark = render.image('dot.png')
+        self.warning = None if glide else render.image('rock_warning.png', pixel=True)
         self.checked_allies = set() if hit_allies else None
         if glide:
             T, top = glide
@@ -207,9 +208,12 @@ class Rock:
         render.tint(self.mark, DANGER, 0.15 + 0.7 * on)
         self.mark.draw(mx, my, Rock.SPLASH * 2, Rock.SPLASH * 2)
         render.untint(self.mark)
-        if not self.glide:
-            render.threat_mark(mx, my + ROCK_WARNING_OFFSET + ROCK_WARNING_HEIGHT / 2,
-                               round(ROCK_WARNING_HEIGHT * 1.25), 0.43 + 0.57 * on)
+        if self.warning is not None:
+            height = ROCK_WARNING_HEIGHT
+            width = height * self.warning.w / self.warning.h
+            self.warning.opacify(0.62 + 0.38 * on)
+            self.warning.draw(mx, my + ROCK_WARNING_OFFSET + height / 2, width, height)
+            self.warning.opacify(1.0)
         sx, sy = camera.to_screen(self.x, self.y)
         m = rock_meta()
         c = m['rock']
