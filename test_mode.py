@@ -109,7 +109,7 @@ def resume():
 def handle_events():
     """본 게임과 같은 조작 + R 로 거인 다시 내기"""
     p = play_mode.player
-    for event in get_events():
+    for event in game_framework.get_events():
         if event.type == SDL_QUIT:
             game_framework.quit()
         elif event.type == SDL_KEYDOWN:
@@ -214,7 +214,6 @@ def draw():
         render.text('공격 방식: 실제 게임 (다가가면 공격)', SCREEN_W // 2, 48, 14, (255, 210, 190), 'center')
     elif giant is not None and giant.state != 'dead':
         render.text(f'거인 공격까지 {max(0.0, attack_t):.1f}초', SCREEN_W // 2, 48, 14, (255, 210, 190), 'center')
-    update_canvas()
 
 
 

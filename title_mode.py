@@ -45,7 +45,7 @@ def start_game():
 
 
 def handle_events():
-    for event in get_events():
+    for event in game_framework.get_events():
         if event.type == SDL_QUIT:
             game_framework.quit()
         elif event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
@@ -136,7 +136,7 @@ def draw():
         render.text('F3 · 엔딩 보기', cx, y - 68, 14, SUB, 'center', alpha=a)
         render.text('F4 · 초대형 거인 변신부터 보기', cx, y - 94, 14, SUB, 'center', alpha=a)
         render.text('F5 · 갑옷 거인전부터 시작', cx, y - 116, 14, SUB, 'center', alpha=a)
+        render.text('F11 · 전체 화면', SCREEN_W - 24, 24, 14, SUB, 'right', alpha=a)
         nudge = 5 * abs((t % 1.0) * 2 - 1)    # 0 → 5 → 0: 글자 쪽으로 다가갔다 물러난다
         render.pixel_map(ARROW, cx - 104 - nudge, y - 10, 3, {'#': TEXT}, 255 * a)
         render.pixel_map([r[::-1] for r in ARROW], cx + 92 + nudge, y - 10, 3, {'#': TEXT}, 255 * a)
-    update_canvas()

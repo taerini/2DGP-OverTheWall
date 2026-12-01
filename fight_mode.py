@@ -13,12 +13,12 @@ import json
 import math
 import os
 import random
-from ctypes import byref, c_int
 
 from pico2d import *
 
 import camera
 import demo
+import display
 import effect
 import game_framework
 import game_world
@@ -266,7 +266,7 @@ def show_hint(s, dur=2.5):
 
 def handle_events():
     global mouse_x, guard_key, mash, win_mx
-    for event in get_events():
+    for event in game_framework.get_events():
         if event.type == SDL_QUIT:
             game_framework.quit()
         elif event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
@@ -280,9 +280,8 @@ def handle_events():
                 start_transform()
             elif state == 'fight' and titan.state != 'tired':
                 if key == SDLK_r and boss == 'armor2':
-                    mx, my = c_int(), c_int()
-                    SDL_GetMouseState(byref(mx), byref(my))
-                    sx, sy = camera.from_window(mx.value, SCREEN_H - 1 - my.value)
+                    mx, my = display.mouse_position()
+                    sx, sy = camera.from_window(mx, SCREEN_H - 1 - my)
                     fire_spear(*camera.to_world(sx - camera.shake_dx, sy - camera.shake_dy))
                 elif key == SDLK_q:
                     titan.attack('punch')
@@ -878,7 +877,6 @@ def update_camera(dt):
 def draw():
     clear_canvas()
     render_scene()
-    update_canvas()
 
 
 def render_scene():

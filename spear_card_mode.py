@@ -2,7 +2,7 @@
 import math
 
 from pico2d import (SDL_BUTTON_LEFT, SDL_KEYDOWN, SDL_MOUSEBUTTONDOWN, SDL_QUIT, SDLK_ESCAPE, SDLK_RETURN,
-                    SDLK_SPACE, clear_canvas, get_events, update_canvas)
+                    SDLK_SPACE, clear_canvas)
 
 import game_framework
 import pause_mode
@@ -58,7 +58,7 @@ def take():
 
 
 def handle_events():
-    for event in get_events():
+    for event in game_framework.get_events():
         if event.type == SDL_QUIT:
             game_framework.quit()
         elif event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
@@ -78,7 +78,6 @@ def update():
 def draw():
     clear_canvas()
     render_scene()
-    update_canvas()
 
 
 def render_scene():

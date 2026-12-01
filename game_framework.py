@@ -1,5 +1,11 @@
 import time
 
+import pico2d
+from sdl2 import SDL_KEYDOWN, SDL_MOUSEBUTTONDOWN, SDL_MOUSEMOTION, SDLK_F11
+
+import display
+from config import SCREEN_H, SCREEN_W
+
 running = None
 stack = None
 frame_time = 0.0
@@ -36,6 +42,20 @@ def quit():
     running = False
 
 
+def get_events():
+    events = []
+    for event in pico2d.get_events():
+        if event.type == SDL_KEYDOWN and event.key == SDLK_F11:
+            display.toggle_fullscreen()
+        elif event.type in (SDL_MOUSEBUTTONDOWN, SDL_MOUSEMOTION) and not (
+            0 <= event.x < SCREEN_W and 0 <= event.y < SCREEN_H
+        ):
+            continue  # 전체 화면의 검은 여백에는 조작할 곳이 없다
+        else:
+            events.append(event)
+    return events
+
+
 def run(start_mode):
     global running, stack, frame_time
     running = True
@@ -47,7 +67,9 @@ def run(start_mode):
         stack[-1].handle_events()
         for _ in range(steps):
             stack[-1].update()
+        display.begin_frame()
         stack[-1].draw()
+        display.present_frame()
         now = time.time()
         # 창을 끌거나 멈췄을 때 한 번에 크게 튀지 않도록 상한을 둔다
         frame_time = min(now - current_time, 1 / 30)

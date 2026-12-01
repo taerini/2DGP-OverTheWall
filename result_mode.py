@@ -42,7 +42,7 @@ def resume():
 
 
 def handle_events():
-    for event in get_events():
+    for event in game_framework.get_events():
         if event.type == SDL_QUIT:
             game_framework.quit()
         elif t > ready_t() and (event.type == SDL_MOUSEBUTTONDOWN or
@@ -97,7 +97,6 @@ def draw():
     if ending:
         draw_ending()
         draw_back_hint(cx)
-        update_canvas()
         return
     if win:
         title, sub, col = '적 요새 함락', '거인의 근원을 끊어냈다', (240, 214, 150)
@@ -117,7 +116,6 @@ def draw():
         render.text(k, cx - 16, y, 18, SUB, 'right', alpha=a, shadow=False)
         render.text(v, cx + 16, y, 22, TEXT, alpha=a, shadow=False)
     draw_back_hint(cx)
-    update_canvas()
 
 
 def draw_back_hint(cx):

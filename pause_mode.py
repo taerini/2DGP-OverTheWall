@@ -1,7 +1,7 @@
 """게임 화면을 멈추고 처음부터 시작하거나 타이틀로 나갈 수 있는 메뉴."""
 from pico2d import (SDL_BUTTON_LEFT, SDL_KEYDOWN, SDL_MOUSEBUTTONDOWN, SDL_MOUSEMOTION, SDL_QUIT,
                     SDLK_DOWN, SDLK_ESCAPE, SDLK_RETURN, SDLK_SPACE, SDLK_UP,
-                    clear_canvas, get_events, update_canvas)
+                    clear_canvas)
 
 import camera
 import game_framework
@@ -65,7 +65,7 @@ def choose(index):
 
 def handle_events():
     global selected
-    for event in get_events():
+    for event in game_framework.get_events():
         if event.type == SDL_QUIT:
             game_framework.quit()
             return
@@ -102,4 +102,3 @@ def draw():
         render.rect(left + 2, bottom + 2, right - 2, top - 2, (68, 53, 34) if active else (34, 38, 43))
         render.text(label, CX, (top + bottom) / 2, 22, (251, 230, 185) if active else (225, 226, 225), 'center')
     render.text('Esc 계속하기', CX, CY - 115, 16, (171, 172, 169), 'center')
-    update_canvas()

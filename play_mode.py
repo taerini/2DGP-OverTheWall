@@ -462,7 +462,7 @@ def skip_intro():
 
 
 def handle_events():
-    for event in get_events():
+    for event in game_framework.get_events():
         if event.type == SDL_QUIT:
             game_framework.quit()
         elif event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
@@ -704,4 +704,3 @@ def render_scene():
 def draw():
     clear_canvas()
     render_scene()
-    update_canvas()
