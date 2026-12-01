@@ -37,7 +37,7 @@ BOSSES = {
         ('guard',  'giant_armor4_src/guard',  list(R(0, 5))),   # (여성형 막기)
         ('hit',    'giant_armor4_src/hit',    list(R(0, 8))),   # 맞고 뒤로 휘청 (주인공 맞기)
         ('broken', 'giant_armor4_src/broken', list(R(0, 8))),   # 꺾인 팔이 축 늘어지고 다른 손으로 어깨를 움켜쥔다
-        ('down',   'boss/armor_motion_src/defeat_seated.png', list(R(0, 8))),  # PixelLab에서 무릎이 꺾이고 고개를 떨구는 동작으로 제작
+        ('down',   'boss/armor_motion_src/defeat_fall.png', list(R(0, 8))),  # 무릎이 꺾이고 뒤로 무너져 눕는다
         ('land',   'giant_armor4_src/land',   list(R(0, 8))),   # 쿵 착지해 깊이 앉았다 일어선다 (주인공 착지)
     ],
     # 짐승 거인: 작은 수염 난 사람 얼굴, 거대한 통몸과 처진 배, 아주 긴 팔, 짙은 갈색 털
@@ -69,8 +69,12 @@ ARMOR_MOTIONS = {
     'stagger': (None, None), 'stride': (None, None),
 }
 ARMOR_MOTION_COLUMNS = 14
-# 주저앉는 장의 골반 갑옷 위치. 서 있을 때 쓰는 몸 높이 기준을 그대로 적용하면 가슴에 그려진다.
-ARMOR_DEFEAT_HIPS = {3: (140, 163), 4: (146, 198), 5: (146, 200), 6: (147, 201), 7: (147, 200)}
+# 뒤로 넘어지는 마지막 장의 목, 발목, 골반. 넘어지면 목이 발보다 오른쪽에 놓인다.
+ARMOR_DEFEAT_PLATES = {
+    5: ((155, 91), (75, 238), (149, 171)),
+    6: ((194, 178), (43, 234), (138, 232)),
+    7: ((231, 223), (35, 237), (137, 240)),
+}
 
 
 PLATE_BREAK = [(-7, -16), (3, -13), (10, -17), (15, -8), (11, -2), (15, 5),
@@ -168,7 +172,8 @@ def build_armor_damage(name, sheet):
         for y in range(0, sheet.height, CELL):
             for x in range(0, sheet.width, CELL):
                 frame = sheet.crop((x, y, x + CELL, y + CELL))
-                center = ARMOR_DEFEAT_HIPS.get(x // CELL) if y == down_y and part == 2 else None
+                centers = ARMOR_DEFEAT_PLATES.get(x // CELL) if y == down_y else None
+                center = centers[part] if centers else None
                 layer.alpha_composite(armor_damage_patch(frame, part, level, center), (x, y))
         patches[part, level] = layer
     for combination in product(range(3), repeat=3):

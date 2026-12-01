@@ -1964,6 +1964,10 @@ def make_gas_pickup():
 
 
 if __name__ == '__main__':
+    if '--armor-defeat' in sys.argv[1:]:
+        from make_bosses import build
+        build('armor')
+        sys.exit(0)
     if '--colossal-soldier' in sys.argv[1:]:
         from make_colossal_soldier import main as build_colossal_soldier
         build_colossal_soldier()
