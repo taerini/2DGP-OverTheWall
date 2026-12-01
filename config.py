@@ -15,6 +15,7 @@ BOSS_NAPE_H = {'smart': 505, 'grin': 396, 'colossal': LANE_Y[-1] - LANE_Y[0] + 3
 ANCHOR_H = 101               # 길에서 와이어 거는 점까지 높이 (가장 높게)
 ANCHOR_LOW = 30              # 가장 낮게. 이 사이에서 클릭한 높이에 건다
 FIELD_CAMERA_ZOOM = 0.96    # 최상층 구조물 위까지 조금 여유 있게 보여 주는 배율
+GIANT_WAKE_MARGIN = 260.0  # 대기 중인 거인이 화면 밖에서 이 거리 안에 들어오면 움직이기 시작한다
 BOSS_ENTRANCE_ZOOM_SCALE = 0.92  # 여성형·짐승 등장 때 검은 띠 안에 여유를 주는 배율 비율
 
 GRAVITY = 1500.0
@@ -236,7 +237,7 @@ ALL_ZONES = [
          rim=(170, 225, 140), skin=(176, 196, 168), particle=(200, 255, 120), fog=(80, 120, 92),
          gap=(190, 290), kind='normal',
          crowd=0.55, preset_crowd=2.10, ambient_cap=4,
-         preset_wake=(900.0, 380.0, 380.0),  # 일부만 먼저 움직이고 나머지는 가까이 올 때까지 대기
+         preset_wake=(900.0, 380.0, 380.0),  # 화면 밖에서도 일부는 주인공이 가까워지면 먼저 움직인다
          story='건물만 한 나무가 빽빽하다. 숲 안으로 들어간다'),
     dict(name='달밤의 고성', bg=3, prop='tower', fx='cold', moon=True,
          rim=(150, 182, 255), skin=(170, 180, 214), particle=(190, 210, 255), fog=(80, 96, 140),

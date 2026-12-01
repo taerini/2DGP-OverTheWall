@@ -271,7 +271,7 @@ class Giant:
         self.flash_t = 0.0
         self.flinch_t, self.flinch_px = 0.0, 0.0   # 맞아서 움찔: 남은 시간, 밀리는 거리 (+ 오른쪽)
         self.crit = False                        # 마지막으로 맞은 공격이 치명타였나
-        self.waiting = False                     # 미리 서 있는 거인: 주인공이 다가올 때까지 제자리
+        self.waiting = False                     # 미리 배치된 거인: 주인공이나 화면이 가까워질 때까지 대기
         self.wake_dist = WAKE_DIST
         self.running = False
         self.chasing = False                     # 주인공을 쫓아가는 중
@@ -728,7 +728,9 @@ class Giant:
                 self.footstep(step)
             return
         if self.waiting:
-            if abs(play_mode.player.x - self.x) > self.wake_dist:
+            half_width = self.sh.cell * self.scale / 2
+            near_screen = camera.visible(self.x - half_width, self.x + half_width, margin=GIANT_WAKE_MARGIN)
+            if abs(play_mode.player.x - self.x) > self.wake_dist and not near_screen:
                 return
             self.waiting = False
         self.anim_t += dt
