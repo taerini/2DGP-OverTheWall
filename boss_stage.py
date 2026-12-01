@@ -352,6 +352,7 @@ def update(dt):
         if done_t is None and boss is not None and not boss.alive():
             done_t = 0.0
             play_mode.hud.show_banner('초대형 거인 격파', '시간시나 탈환')
+            sound.stop_bgm(1600)
             record = (play_mode.kills, play_mode.upgrades_taken, play_mode.play_time)
             finish_to('s4_end', prepare_next('ending', record=record))
     if done_t is not None:

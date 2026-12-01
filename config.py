@@ -196,6 +196,9 @@ BEAST_GUARD_INTERVAL = 0.65  # 후속 호위는 한 마리씩 이 간격으로 �
 MUTE = False                  # True 면 배경 음악과 효과음을 모두 끈다
 CAMERA_TEST = True            # 카메라 시험 키: - 뒤로 빼기, = 당기기, 0 되돌리기, C 연출 (짐승 거인 등장처럼)
 BGM_VOLUME = 80               # 배경 음악 크기 (0~128)
+BATTLE_BGM_VOLUME = {'boss': 62, 'colossal': 66}
+MID_BOSS_BGM_RANGE = 1550.0    # 중간 보스가 보이기 직전에 전투곡을 시작하는 거리
+MID_BOSS_BGM_EXIT_MARGIN = 400.0  # 화면 근처를 오갈 때 곡이 자주 바뀌지 않게 하는 여유
 # 효과음 크기 (0~128). 여기 없는 소리는 default
 # 구간에서 쓰러졌을 때의 엔딩 {구간 번호(0부터): 띄울 문장들, 틀 곡}. 여기 없는 구간은 평범한 '임무 실패' 화면
 DEATH_ENDINGS = {

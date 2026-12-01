@@ -5,7 +5,7 @@ from sdl2.sdlmixer import (Mix_FadeInChannel, Mix_FadeInMusic, Mix_FadeOutChanne
                            Mix_PlayingMusic, Mix_Resume, Mix_ResumeMusic)
 
 import camera
-from config import BGM_VOLUME, MUTE, SFX_VOLUME
+from config import BATTLE_BGM_VOLUME, BGM_VOLUME, MUTE, SFX_VOLUME
 
 _music = {}          # 불러온 곡 (한 번만 불러온다)
 _now = None          # 지금 트는 곡 이름
@@ -24,7 +24,7 @@ def play_bgm(name, fade_ms=1500, loops=-1):
         if m is None:           # 소리 장치가 없으면 조용히 넘어간다
             return
         _music[name] = m
-    m.set_volume(BGM_VOLUME)
+    m.set_volume(BATTLE_BGM_VOLUME.get(name, BGM_VOLUME))
     Mix_FadeInMusic(m.music, loops, fade_ms)
     _now = name
 

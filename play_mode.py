@@ -38,6 +38,7 @@ next_upgrade = 3
 upgrade_gap = 4
 pending_upgrades = 0
 play_time = 0.0
+battle_bgm = None
 end_t = None
 spawn_t = {}
 hitstop = 0.0       # 목덜미를 벨 때 잠깐 멈추는 시간
@@ -345,7 +346,7 @@ def update_spawns(dt):
 def init():
     global player, wall, fortress, background, hud, cannons
     global kills, upgrades_taken, next_upgrade, upgrade_gap, pending_upgrades, play_time, end_t, hitstop, flash_t
-    global win_mouse
+    global win_mouse, battle_bgm
     win_mouse = None
     from player import Player
     ripple.clear()
@@ -359,6 +360,7 @@ def init():
     kills, upgrades_taken = 0, 0
     next_upgrade, upgrade_gap, pending_upgrades = 3, 4, 0
     play_time = 0.0
+    battle_bgm = None
     end_t = None
     hitstop = flash_t = 0.0
     visited.clear()
@@ -593,6 +595,26 @@ def update_play_camera(dt):
     camera.update(focus, dt, max_zoom=max_zoom)
 
 
+def update_battle_bgm():
+    """살아 있는 보스에 따라 탐색곡, 전투곡, 초대형 전투곡을 고른다."""
+    global battle_bgm
+    if end_t is not None or player.dead or player.riding:
+        return
+    mid_range = MID_BOSS_BGM_RANGE + (MID_BOSS_BGM_EXIT_MARGIN if battle_bgm == 'boss' else 0.0)
+    theme = 'title'
+    for giant in giants():
+        if not giant.alive():
+            continue
+        if giant.kind == 'colossal':
+            theme = 'colossal'
+            break
+        if giant.boss or (giant.mid and abs(giant.x - player.x) <= mid_range):
+            theme = 'boss'
+    if theme != battle_bgm:
+        battle_bgm = theme
+        sound.play_bgm(theme, fade_ms=900 if theme == 'title' else 550)
+
+
 def update():
     global play_time, end_t, pending_upgrades, upgrades_taken, hitstop, flash_t
     dt = game_framework.frame_time
@@ -620,6 +642,7 @@ def update():
         update_spawns(dt)
     game_world.update(dt)
     stage.update(dt)
+    update_battle_bgm()
     background.update(dt)
     hud.update(dt)
     camera.follow_y = max(0.0, player.y - camera.view_h() * 0.45) if map_data.tall() else 0.0
