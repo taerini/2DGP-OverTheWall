@@ -559,7 +559,7 @@ class ArmorGiant(Giant):
             self.combo_near_miss |= self.near_miss
             self.attack = None
             if self.pending_crack:
-                self.open_neck(ARMOR_ARENA_SPEAR_OPEN, '갑옷이 깨졌다!')
+                self.open_neck(ARMOR_ARENA_SPEAR_OPEN, '')
             elif self.follow_pending and name != 'follow':
                 self.begin_attack('follow', p)
             elif not self.combo_hit and self.combo_near_miss:
@@ -670,7 +670,7 @@ class ArmorGiant(Giant):
         if self.attack and self.age >= self.warn:
             self.pending_crack = True
         else:
-            self.open_neck(ARMOR_ARENA_SPEAR_OPEN, '갑옷이 깨졌다!')
+            self.open_neck(ARMOR_ARENA_SPEAR_OPEN, '')
 
     def damage(self, amount):
         dealt = min(self.hp, amount)

@@ -150,7 +150,6 @@ def on_giant_roar(giant):
     if roar_next is None:
         roar_next, roar_timer = 0, 0.0
         p = play_mode.player
-        called = False
         for other in play_mode.giants():
             if other is giant or other.boss or not other.alive() or other.x >= p.x:
                 continue
@@ -158,9 +157,6 @@ def on_giant_roar(giant):
                 other.state = 'walk'
                 other.guard_t = 0.0
             other.rally_to(max(other.x, p.x - 120), until_arrival=True)
-            called = True
-        message = '놓친 거인들과 새 거인들이 양쪽에서 달려온다!' if called else '오른쪽에서 새 거인들이 달려온다!'
-        play_mode.hud.show_message(message, 2.5)
     return True
 
 
