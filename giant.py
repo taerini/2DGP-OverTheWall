@@ -1560,14 +1560,7 @@ class Giant:
                 effect.steam(foot, self.y + 10, 6, 140, (150, 138, 124), 90)
             return
         self.breached = True
-        wall = play_mode.wall
-        wall.hp = 0
-        wall.hit_t = 0.0
-        camera.shake(1.4, 28)
-        sound.sfx('colossal_wall_break')
-        for _ in range(24):
-            effect.steam(WALL_X + random.uniform(-80, 60), random.uniform(0, WALL_HEIGHT), 2, 90, (150, 140, 130), 120)
-        play_mode.hud.show_message('초대형 거인이 우리 벽을 부쉈다', 3.0)
+        play_mode.wall.shatter()                 # 발로 밟아 무너뜨린다 (흔들림·소리·먼지는 벽이 낸다)
 
     def colossal(self, dt):
         """일정량의 체력을 잃으면 아래·위·전체 중 하나에 증기를 분출한다."""

@@ -7,10 +7,11 @@
      resource/gate_px_side.png  옆에서 본 성문 문짝 (벽 앞면에 붙어 위로 올라가며 열린다)
 (필요: pillow)
 """
+import math
 import os
 import random
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'resource')
@@ -149,11 +150,159 @@ def gate_side():
     return im
 
 
+# ------------------------------------------------ 벽이 무너지는 장면
+# 벽 오른쪽 끝을 여러 장으로 그린다. 금이 간 뒤 벽 끝부분이 벽돌 덩어리로 쪼개져 무너져 내리고,
+# 바닥에 벽돌 잔해 더미가 쌓인다. 남은 벽은 들쭉날쭉하게 부서진 단면을 드러낸다.
+BREAK_W = 200            # 원래 벽을 덮는 폭 (작은 그림 기준, ×3 = 600)
+BREAK_PAD = 60           # 벽 앞(오른쪽)으로 잔해가 쏟아져 나오는 폭 (×3 = 180)
+BREAK_FRAMES = 14
+BREAK_DT = 1 / 12        # 한 장 사이의 시간 (config.WALL_BREAK_FPS 와 같게)
+WALL_X, WALL_LEFT = 150, -3000   # config.WALL_X, wall.WALL_LEFT 와 같아야 원래 벽과 이어진다
+ROCK_D = (52, 48, 45)
+BLOCK = (12, 8)          # 무너질 때 쪼개지는 벽돌 덩어리 크기
+GRAVITY = 1400.0
+
+
+def break_base(tile, end):
+    """그 자리의 원래 벽: 왼쪽은 반복되는 벽 칸, 오른쪽 60칸은 모서리 기둥"""
+    im = Image.new('RGBA', (BREAK_W, H), (0, 0, 0, 0))
+    left = WALL_X - BREAK_W * S                       # 이 장의 왼쪽 끝 (화면 좌표)
+    for x in range(BREAK_W - end.width):
+        tx = ((left + x * S - WALL_LEFT) % (TILE * S)) // S
+        im.paste(tile.crop((tx, 0, tx + 1, H)), (x, 0))
+    im.paste(end, (BREAK_W - end.width, 0))
+    return im
+
+
+def broken_edge(rnd):
+    """남는 벽의 오른쪽 끝 x (높이 y 마다). 위는 많이, 아래는 덜 무너져 비스듬하고 들쭉날쭉하다"""
+    edge, x = [], 0.0
+    for y in range(H):
+        if y % BLOCK[1] == 0:
+            x = 34 + 86 * (y / H) ** 1.3 + rnd.uniform(-7, 7)
+        edge.append(int(x))
+    return edge
+
+
+def crack_lines(d, k, rnd, edge):
+    """무너질 경계를 따라 먼저 금이 간다"""
+    for y0 in range(6, H - 6, 18):
+        x, y = edge[y0] + rnd.uniform(-3, 3), float(y0)
+        for _ in range(int(rnd.randrange(3, 8) * k)):
+            nx, ny = x + rnd.uniform(-4, 4), y + rnd.uniform(2, 5)
+            d.line((x, y, nx, ny), fill=ROCK_D + (255,))
+            x, y = nx, ny
+
+
+def wall_break_sheet():
+    tile, end = wall_tile(), wall_end()
+    base = break_base(tile, end)
+    rnd = random.Random(31)
+    edge = broken_edge(rnd)
+    bw, bh = BLOCK
+    full = BREAK_W + BREAK_PAD
+
+    # 무너지는 덩어리: 경계 오른쪽의 벽돌 칸들. 일부만 잔해로 남고 나머지는 부서져 먼지가 된다
+    blocks = []
+    for by in range(0, H, bh):
+        row_off = 0 if (by // bh) % 2 else bw // 2
+        for bx in range(-row_off, BREAK_W, bw):
+            x0 = max(bx, edge[by])
+            if x0 >= min(bx + bw, BREAK_W):
+                continue
+            piece = base.crop((x0, by, min(bx + bw, BREAK_W), by + bh))
+            if piece.getbbox() is None:
+                continue
+            blocks.append(dict(img=piece, x=x0, y=by,
+                               delay=0.10 + (H - by) / H * 0.18 + rnd.uniform(0, 0.10),   # 위쪽이 먼저 내려앉는다
+                               vx=rnd.uniform(-10, 90)))
+    # 잔해 더미: 남은 벽 발치에서 벽 앞까지 낮은 언덕. 벽돌 조각을 빈틈없이 채워 넣은 무늬
+    left, peak, top_h = edge[H - 1] - 30, edge[H - 1] + 18, 78
+    mound = []
+    for x in range(full):
+        if x < left:
+            h = 0.0
+        elif x < peak:
+            h = top_h * math.sin((x - left) / (peak - left) * math.pi / 2) ** 1.2
+        else:
+            h = top_h * max(0.0, 1 - ((x - peak) / (full - peak)) ** 1.6)
+        mound.append(h)
+    for x0 in range(0, full, 5):                                   # 윗면을 조각 단위로 들쭉날쭉하게
+        n = rnd.uniform(-6, 6) if mound[x0] > 4 else 0
+        for x in range(x0, min(full, x0 + 5)):
+            mound[x] = max(0.0, mound[x] + n)
+    rubble = Image.new('RGBA', (full, H), (0, 0, 0, 0))
+    for y in range(H, H - top_h - 12, -5):
+        x = -rnd.randrange(8)
+        while x < full:
+            w = rnd.choice((6, 8, 9, 11, 13))
+            sx, sy = rnd.randrange(0, BREAK_W - w), rnd.randrange(0, H - 6)
+            piece = base.crop((sx, sy, sx + w, sy + 6))
+            piece = Image.blend(piece, Image.new('RGBA', piece.size, (80, 75, 70, 255)), rnd.uniform(0.15, 0.45))
+            pd = ImageDraw.Draw(piece)
+            pd.line((0, 5, w - 1, 5), fill=ROCK_D + (255,))
+            pd.line((w - 1, 0, w - 1, 5), fill=ROCK_D + (255,))
+            rubble.alpha_composite(piece, (x, y - 6 + rnd.randrange(-1, 2)))
+            x += w - rnd.randrange(0, 2)
+    total = len(blocks)
+    sheet = Image.new('RGBA', (full * BREAK_FRAMES, H), (0, 0, 0, 0))
+    for f in range(BREAK_FRAMES):
+        t = f * BREAK_DT
+        im = Image.new('RGBA', (full, H), (0, 0, 0, 0))
+        wall = base.copy()
+        if f == 0:
+            crack_lines(ImageDraw.Draw(wall), 1.0, random.Random(5), edge)
+            im.paste(wall, (0, 0))
+            sheet.paste(im, (f * full, 0))
+            continue
+        # 남는 벽: 경계 오른쪽을 지우고 부서진 단면을 어둡게
+        px = wall.load()
+        for y in range(H):
+            for x in range(edge[y], BREAK_W):
+                px[x, y] = (0, 0, 0, 0)
+            for x in range(max(0, edge[y] - 3), edge[y]):
+                if px[x, y][3]:
+                    px[x, y] = mix(px[x, y][:3], ROCK_D, 0.65) + (255,)
+        im.paste(wall, (0, 0))
+        # 무너지는 덩어리 (더미 윗면에 닿으면 더미의 일부가 된다)
+        landed = 0
+        falling = []
+        grow = None
+        for b in blocks:
+            s_ = t - b['delay']
+            if s_ <= 0:
+                falling.append((b['img'], b['x'], b['y']))          # 아직 붙어 있다
+                continue
+            y = b['y'] + 0.5 * GRAVITY * s_ * s_
+            x = b['x'] + b['vx'] * s_
+            cx = int(min(full - 1, max(0, x + b['img'].width / 2)))
+            if y + b['img'].height >= H - mound[cx] * 0.85:
+                landed += 1
+                continue
+            falling.append((b['img'], x, y))
+        grow = min(1.0, (landed / total) ** 0.7) if total else 1.0
+        if grow > 0:
+            mask = Image.new('L', (full, H), 0)
+            mp = mask.load()
+            for x in range(full):
+                for y in range(int(H - mound[x] * grow), H):
+                    mp[x, y] = 255
+            layer = Image.new('RGBA', (full, H), (0, 0, 0, 0))
+            layer.paste(rubble, (0, 0), mask)
+            im.alpha_composite(layer)
+        for img, x, y in falling:
+            if -img.width < x < full:
+                im.alpha_composite(img, (int(x), int(y)))
+        sheet.paste(im, (f * full, 0))
+    return sheet
+
+
 def main():
     up(wall_tile()).save(os.path.join(OUT, 'wall_px.png'))
     up(wall_end()).save(os.path.join(OUT, 'wall_px_end.png'))
     up(gate_side()).save(os.path.join(OUT, 'gate_px_side.png'))
-    print('wall_px', TILE * S, H * S, 'gate', GATE_T * S, GATE_H * S)
+    up(wall_break_sheet()).save(os.path.join(OUT, 'wall_break_px.png'))
+    print('wall_px', TILE * S, H * S, 'gate', GATE_T * S, GATE_H * S, 'break', (BREAK_W + BREAK_PAD) * S, BREAK_FRAMES)
 
 
 if __name__ == '__main__':
