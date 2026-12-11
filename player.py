@@ -60,10 +60,8 @@ def loop(n, t, fps8):
 WALK_SPEED = 130.0
 RUN_MAX = 440.0
 JOG_BELOW = 260.0            # 이보다 느리면 jog 줄(가벼운 달리기)로 그린다 (시트에 있을 때만)
-START_HP = 100.0             # 처음 체력 (생명은 하나뿐). 게이지로 보이고 버티는 동안 천천히 다시 찬다
+START_HP = 100.0             # 처음 체력 (생명은 하나뿐). 저절로 차지 않고 카드로만 회복한다
 HIT_DMG = {1: 15.0, 2: 25.0, 3: 35.0}   # 거인 공격 세기별로 깎이는 체력: 작은 거인 7번, 큰 거인·보스 4번, 와이어 3번이면 쓰러진다
-REGEN = 1.5                  # 초당 다시 차는 체력
-REGEN_DELAY = 3.0            # 마지막으로 맞은 뒤 이만큼 지나야 차기 시작한다
 REEL_SPEED = 780.0
 ATTACK = 40.0                # 처음 공격력 (칼날 강화로 오른다). 목덜미 100%, 몸통 15%
 Q_COOLDOWN = 0.35
@@ -421,7 +419,9 @@ class Player:
         self.hp = START_HP
         self.dead = False             # 생명은 하나뿐: 체력이 다하면 그대로 끝
         self.death_t = 0.0            # 쓰러진 뒤 지난 시간
-        self.safe_t = 0.0             # 마지막으로 맞은 뒤 지난 시간 (체력이 다시 차는 조건)
+        self.safe_t = 0.0             # 마지막으로 맞은 뒤 지난 시간
+        self.regen = 0.0              # 재생력 카드: REGEN_TICK 마다 최대 생명의 이 비율만큼 회복
+        self.regen_t = 0.0
         self.blade = 1.0
         self.reel_mult = 1.0
         self.has_tornado = False
@@ -787,6 +787,24 @@ class Player:
         if self.hp <= 0:
             self.die()
 
+    def restore_hp(self, amount):
+        """생명을 채우고 머리 위에 초록 숫자로 보여 준다"""
+        amount = min(amount, self.max_hp - self.hp)
+        if self.dead or amount <= 0:
+            return
+        self.hp += amount
+        effect.add(effect.PixelNumber(self.x, self.y + 50, f'+{round(amount)}', (120, 230, 130), 19))
+
+    def update_regen(self, dt):
+        """재생력 카드를 받았으면 REGEN_TICK 마다 조금씩 회복한다 (가득 차 있으면 기다린다)"""
+        if self.regen <= 0 or self.dead or self.hp >= self.max_hp:
+            self.regen_t = 0.0
+            return
+        self.regen_t += dt
+        if self.regen_t >= REGEN_TICK:
+            self.regen_t -= REGEN_TICK
+            self.restore_hp(self.max_hp * self.regen)
+
     def die(self):
         """생명은 하나뿐이다. 다시 살아나지 않고 쓰러진 채 게임이 끝난다."""
         self.hp = 0
@@ -824,10 +842,8 @@ class Player:
                 self.strike()
             if self.slash_t <= 0:
                 self.run_phase = 0.3          # 베기 그림의 끝이 달리기 3번째 장과 이어진다
-        # 맞지 않고 버티는 동안 체력이 천천히 다시 찬다
         self.safe_t += dt
-        if not self.dead and self.safe_t >= REGEN_DELAY:
-            self.hp = min(self.max_hp, self.hp + REGEN * dt)
+        self.update_regen(dt)
         was_face = self.face
         self.state_machine.update(dt)
         if self.riding:

@@ -4,7 +4,8 @@ import game_world
 import play_mode
 from ally import Levi, Mikasa
 from cannon import Cannon, CartCannon
-from config import (LAYER_ALLY, LAYER_BUILDING, LAYER_WALL_CANNON,
+from config import (LAYER_ALLY, LAYER_BUILDING, LAYER_WALL_CANNON, REGEN_CARD_PCT, REGEN_CARD_MAX, REGEN_TICK,
+                    HEAL_CARD_BELOW,
                     THUNDER_SPEAR_CARD_AMMO, DEMO_CARDS)
 
 
@@ -76,9 +77,17 @@ def titan(p):
     p.has_titan = True
 
 
-def bandage(p):
-    p.max_hp += 10
-    p.hp = p.max_hp
+def first_aid(p):
+    p.restore_hp(p.max_hp)
+
+
+def regen(p):
+    p.regen += REGEN_CARD_PCT
+
+
+def hurt_enough():
+    p = play_mode.player
+    return p.hp < p.max_hp * HEAL_CARD_BELOW
 
 
 def at_wall():
@@ -127,7 +136,8 @@ UPGRADES = [
     ('벽 보수', '우리 벽 내구도 +35', repair, 99, at_wall),
     ('회오리 베기 (W)', '발목 앞이나 무릎 꿇은 거인의 목 높이에서 회오리로 목덜미를 벤다', tornado, 1,
      lambda: not play_mode.player.has_tornado),
-    ('붕대', '체력 모두 회복, 최대 체력 +10', bandage, 2, None),
+    ('응급 처치', '생명 100% 회복', first_aid, 99, hurt_enough),
+    ('재생력', f'{REGEN_TICK:g}초마다 생명 {REGEN_CARD_PCT:.0%} 회복 (겹치면 더 많이)', regen, REGEN_CARD_MAX, None),
     # 거인화 (E) 카드는 보류: 기능(titan)은 남겨 두고 카드로는 나오지 않는다
     # ('거인화 (E)', '손을 깨물어 20초 동안 거인이 된다. Q 주먹 · W 발차기. 다시 쓰려면 30초', titan, 1,
     #  lambda: not play_mode.player.titan_locked),

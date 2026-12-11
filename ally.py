@@ -22,6 +22,8 @@ from config import *
 from giant import GRAB_FRONT
 from player import Player, sheet, ATTACK, HIT_DMG, RUN_MAX, START_HP, AIR_NECK_V
 
+MATE_REGEN = 1.5         # 동료는 맞지 않고 버티면 초당 이만큼 체력이 다시 찬다 (주인공은 카드로만 회복)
+MATE_REGEN_DELAY = 3.0   # 마지막으로 맞은 뒤 이만큼 지나야 차기 시작한다
 DOWN_TIME = 20.0         # 쓰러지면 이만큼 빠졌다가 주인공 곁으로 돌아온다
 WIRE_CD = 0.9            # 와이어를 다시 걸기까지 (너무 자주 걸면 정신없다)
 VIEW_PAD = 80.0          # 동료는 화면 안에서만 움직인다: 화면 가장자리에서 이만큼 안쪽까지
@@ -217,6 +219,10 @@ class Mate(Player):
         self.hp = self.max_hp
         if self.down_t > 0:
             self.down_t = 0.01
+
+    def update_regen(self, dt):
+        if not self.dead and self.safe_t >= MATE_REGEN_DELAY:
+            self.hp = min(self.max_hp, self.hp + MATE_REGEN * dt)
 
     def grab_by(self, g):
         return False                   # 붙잡기는 주인공만 당한다
