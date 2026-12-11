@@ -400,9 +400,6 @@ def init():
     global next_mode
     next_mode = None
     stage.init()
-    if not player.riding:
-        from gas_pickup import place_supplies
-        place_supplies(player, getattr(stage, 'solo_boss', False), bounds=getattr(stage, 'supply_bounds', None))
 
 
 def spawn_preset_giants():
@@ -709,7 +706,7 @@ def render_scene():
     if flash_t > 0:
         render.rect(0, 0, SCREEN_W, SCREEN_H, (255, 245, 235), 75 * flash_t / 0.12)
     if not in_intro():
-        if not player.riding:         # 결말(말 타고 저절로 간다)에는 생명·가스·키 칸을 숨긴다
+        if not player.riding:         # 결말(말 타고 저절로 간다)에는 생명·키 칸을 숨긴다
             counts = None if wall.away else wall.threat_counts(giants(), player.x)
             hud.draw(counts)
             if counts is not None and wall_view_held():

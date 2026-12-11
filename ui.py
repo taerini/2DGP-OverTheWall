@@ -12,24 +12,12 @@ from config import *
 MINI_W, MINI_H = 440, 46
 WALL_SEGS = 10           # 왼쪽 위 벽 막대 칸 수
 LOW_HP = 0.25            # 생명이 이 비율 아래면 화면 가장자리가 붉게 맥박친다
-# 게이지 색: 50% 이하 노랑, 25% 이하 빨강 (생명·가스·성벽 모두)
+# 게이지 색: 50% 이하 노랑, 25% 이하 빨강 (생명·성벽 모두)
 WARN_K, DANGER_K = 0.5, 0.25
 COL_HP = (88, 200, 96)           # 생명 (넉넉할 때 초록)
-COL_GAS = (170, 225, 255)        # 가스
 COL_WALL = (150, 190, 215)       # 성벽
 COL_WARN = (238, 200, 64)
 COL_DANGER = (232, 64, 56)
-GAS_GLASS_BODY = (
-    '...OOOO...',
-    '...OCCO...',
-    '...OCCO...',
-    '..OCCCCO..',
-    '.OLiiiiRO.',
-) + ('OLiiiiiiRO',) * 15 + (
-    '.OOLLLROO.',
-    '..OOOOOO..',
-)
-GAS_GLASS_COLORS = {'O': (25, 39, 48), 'C': (130, 151, 159), 'L': (174, 217, 227), 'R': (101, 150, 166)}
 
 
 def level_col(k, base):
@@ -99,8 +87,7 @@ class Hud:
         p = play_mode.player
         wall = play_mode.wall
         self.draw_low_hp(p)
-        # 왼쪽 위: 생명 게이지와 가스통 수·잔량
-        self.draw_gas(p)
+        # 왼쪽 위: 생명 게이지
         if self.icon_wall is None:
             self.icon_wall = render.image('ui_wall.png', pixel=True)
         k = p.hp / p.max_hp
@@ -130,18 +117,6 @@ class Hud:
             render.text(self.sub, SCREEN_W / 2, 422, 18, (220, 220, 220), 'center', alpha=a)
         if self.msg_t > 0:
             render.text(self.msg, SCREEN_W / 2, 560, 20, (255, 210, 150), 'center', alpha=min(1.0, self.msg_t))
-
-    def draw_gas(self, p):
-        total = max(0.0, p.gas) / GAS_CANISTER_CAPACITY
-        count = math.ceil(total)
-        remaining = total - (count - 1) if count else 0.0
-        x, y, u = 24, SCREEN_H - 70, 2
-        # 빈 칸은 투명하게 두고 병 바닥부터 흰색으로 채운다.
-        render.pixel_map(GAS_GLASS_BODY, x, y, u, GAS_GLASS_COLORS)
-        filled = round(remaining * 16)
-        if filled:
-            render.pixel_map(GAS_GLASS_BODY[-(filled + 2):], x, y, u, {'i': (255, 255, 255)})
-        render.text(f'x{count}', 50, y + 20, 18, level_col(total, COL_GAS))
 
     def draw_low_hp(self, p):
         """생명이 적으면 화면 가장자리가 붉게 맥박친다"""

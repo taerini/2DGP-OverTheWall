@@ -145,7 +145,6 @@ def climb_stairs(pm, p, col):
     dt = 1 / 60
     _boss_t += dt
     p.invuln = 1.0                                 # 시연: 증기에 튕겨 나가지 않게
-    p.gas = max(p.gas, WIRE_COST * p.gas_cost * 3)
     _wire_cd -= dt
     _slash_cd -= 1
     neck = col.neck_floor()

@@ -2,7 +2,7 @@
 
 몸은 player.Player 를 그대로 물려받는다. 주인공은 마우스와 키로 조작하지만,
 동료는 머리(think)가 세상 좌표 목표(goal_x)를 정하고 와이어를 걸고(wire_to) 베기(slash)를 누른다.
-- 와이어마다 가스를 쓰고, 땅에서 스스로 보충한다. 합류할 때 먼 곳에서만 와이어를 쓴다.
+- 합류할 때 먼 곳에서만 와이어를 쓴다.
 - 화면 흔들림은 없고 효과음은 베는 소리만 낸다.
 - 체력이 다하면 잠시 빠졌다가 주인공 곁으로 다시 떨어져 내려온다.
 - 주인공 곁의 일반 거인을 우선 공격한다. 보스전에서는 한 번씩 베고 물러서서 지원한다.
@@ -25,7 +25,6 @@ from player import Player, sheet, ATTACK, HIT_DMG, RUN_MAX, START_HP, AIR_NECK_V
 DOWN_TIME = 20.0         # 쓰러지면 이만큼 빠졌다가 주인공 곁으로 돌아온다
 WIRE_CD = 0.9            # 와이어를 다시 걸기까지 (너무 자주 걸면 정신없다)
 VIEW_PAD = 80.0          # 동료는 화면 안에서만 움직인다: 화면 가장자리에서 이만큼 안쪽까지
-GAS_SPARE = 30.0         # 가스가 이보다 적으면 돌아다닐 때는 와이어를 쓰지 않는다 (싸울 때·피할 때만)
 LOUD = ('slash', 'slash_crit')                     # 동료가 내는 효과음은 베는 소리뿐
 
 
@@ -64,7 +63,6 @@ class Mate(Player):
         self.is_hero = False
         self.sheet = sheet(self.SKIN)
         self.max_hp = self.hp = START_HP * self.HP
-        self.gas_max = START_GAS
         self.has_tornado = self.SPIN
         hero = play_mode.player
         self.move_bounds = hero.move_bounds
@@ -126,8 +124,7 @@ class Mate(Player):
             self.curve_k = 0.0
 
     def wire_ready(self):
-        return (self.wire_cd <= 0 and self.state_machine.cur_state not in (self.WIRE, self.TORNADO)
-                and self.has_gas())
+        return (self.wire_cd <= 0 and self.state_machine.cur_state not in (self.WIRE, self.TORNADO))
 
     def wire_to(self, wx, wy):
         """세상 좌표 (wx, wy) 쪽 나무나 거인에 와이어를 건다."""
@@ -148,7 +145,6 @@ class Mate(Player):
         self.last_tree = tree
         self.last_tree_t = self.anim_t
         self.wire_cd = WIRE_CD
-        self.use_gas(WIRE_COST)
         self.state_machine.handle_event(('WIRE', target))
 
     def can_attack(self, g):
@@ -311,7 +307,7 @@ class Mate(Player):
             self.face = hero.face
         far = abs(self.goal_dx()) > MATE_CATCHUP_DISTANCE
         high = hero.y - self.y > LANE_GAP * 1.5
-        if (far or high) and self.gas >= GAS_SPARE and random.random() < self.FLY:
+        if (far or high) and random.random() < self.FLY:
             self.wire_to(self.goal_x, hero.y + 60)
 
     def engage(self, g):
@@ -389,8 +385,6 @@ class Mate(Player):
                 self.think()
         if not self.dead and self.hit_t <= 0:
             self.act()
-        if self.state_machine.cur_state is self.GROUND and not self.held:
-            self.gas = min(self.gas_max, self.gas + ALLY_GAS_REGEN * dt)
         with quiet():
             super().update(dt)
         self.preview = None                              # 와이어 미리 보기 고리는 주인공만
@@ -406,9 +400,6 @@ class Mate(Player):
         k = self.hp / self.max_hp
         render.rect(sx - 12, top, sx + 12, top + 3, (10, 10, 14), 160)
         render.rect(sx - 12, top, sx - 12 + 24 * k, top + 3, self.COLOR, 230)
-        g = self.gas / self.gas_max                     # 그 아래 가스
-        render.rect(sx - 12, top - 3, sx + 12, top - 1, (10, 10, 14), 140)
-        render.rect(sx - 12, top - 3, sx - 12 + 24 * g, top - 1, (170, 225, 255), 210)
 
 
 class Levi(Mate):

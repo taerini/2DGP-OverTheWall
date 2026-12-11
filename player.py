@@ -135,7 +135,6 @@ class Ground:
         p.move_x(p.vx * dt)
 
     def do(self, dt):
-        # 달리기는 가스를 쓰지 않는다.
         p = self.p
         if p.auto_x is not None:     # 시작 장면: 성문에서 걸어 나온다
             dx = p.auto_x - p.x
@@ -423,9 +422,7 @@ class Player:
         self.dead = False             # 생명은 하나뿐: 체력이 다하면 그대로 끝
         self.death_t = 0.0            # 쓰러진 뒤 지난 시간
         self.safe_t = 0.0             # 마지막으로 맞은 뒤 지난 시간 (체력이 다시 차는 조건)
-        self.gas = START_GAS
         self.blade = 1.0
-        self.gas_cost = 1.0
         self.reel_mult = 1.0
         self.has_tornado = False
         self.has_spear = self.spear_equipped = False
@@ -484,19 +481,6 @@ class Player:
         if self.move_dir:
             return self.move_dir * max(HERO_AIR_SPEED, self.vx * self.move_dir)
 
-    def use_gas(self, amount):
-        self.gas = max(0.0, self.gas - amount * self.gas_cost)
-
-    def has_gas(self):
-        """와이어를 한 번 걸 가스가 남았나"""
-        return self.gas >= WIRE_COST * self.gas_cost
-
-    def gas_empty(self):
-        """가스가 모자라 와이어를 못 걸었다: 머리 위에 알린다 (너무 자주 뜨지 않게)"""
-        if self.anim_t - getattr(self, 'gas_warn_t', -9.0) > 0.8:
-            self.gas_warn_t = self.anim_t
-            effect.add(effect.FloatText(self.x, self.y + 60, '가스 부족 · 보급통을 찾아라', (170, 225, 255), 15))
-
     # ------------------------------------------------ 입력
     def near_giant(self):
         """빠르게 방향을 바꿀 만큼 가까운 곳에 살아 있는 거인이 있나"""
@@ -514,10 +498,7 @@ class Player:
     def fire_wire(self, sx, sy):
         if self.titan_phase:                   # 거인화 중에는 와이어를 쓰지 않는다
             return
-        # 클릭하면 바로 와이어를 건다 (회오리 베기 중이어도). 가스가 모자라면 걸지 못한다
-        if not self.has_gas():
-            self.gas_empty()
-            return
+        # 클릭하면 바로 와이어를 건다 (회오리 베기 중이어도)
         cx, cy = self.center()
         wx, wy = camera.to_world(sx - camera.shake_dx, sy - camera.shake_dy)
         skip = self.recent_tree()
@@ -526,13 +507,12 @@ class Player:
             return
         self.last_tree = None if map_data.hooked_giant else map_data.anchor_tree(wx, wy, cx, cy, skip)
         self.last_tree_t = self.anim_t
-        self.use_gas(WIRE_COST)
         sound.sfx('wire')
         self.state_machine.handle_event(('WIRE', target))
 
     def update_wire_preview(self):
         self.preview = None
-        if self.dead or self.held or self.riding or self.titan_phase or self.spear_equipped or camera.shots or not self.has_gas():
+        if self.dead or self.held or self.riding or self.titan_phase or self.spear_equipped or camera.shots:
             return
         sx, sy = self.mouse
         wx, wy = camera.to_world(sx - camera.shake_dx, sy - camera.shake_dy)
@@ -1003,7 +983,7 @@ class Player:
 
         self.draw_sprite()
 
-        # 생명·가스는 왼쪽 위 HUD 에만 보인다 (머리 위 막대는 없앴다)
+        # 생명은 왼쪽 위 HUD 에만 보인다 (머리 위 막대는 없앴다)
 
     def draw_sprite(self):
         """주인공 그림만 그린다. 거인 손에 잡혔을 때는 거인이 제 몸보다 먼저 불러 주먹 뒤에 그린다"""

@@ -198,7 +198,7 @@ def pixel_gauge(x, y, n, k, col, ghost=0.0, u=2, h=6, a=255):
     return W, H
 
 
-ORB_N = 16                       # 가스 게이지 격자 크기
+ORB_N = 16                       # 둥근 게이지 격자 크기
 
 
 def pixel_orb(cx, cy, k, col, u=3, a=255):

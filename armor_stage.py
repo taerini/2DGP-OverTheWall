@@ -31,7 +31,6 @@ ATTACK_POSES = {
 }
 boss = None
 arena = ARMOR_ARENA
-supply_bounds = ARMOR_ARENA
 city_start = WALL_X + 10.0
 spear_card_due = False
 defeat_shot_started = False
@@ -58,7 +57,6 @@ def init():
 
 
 def enter_from_beast(entry, city_left):
-    from gas_pickup import place_supplies
     p = play_mode.player
     offset = min(entry - ARMOR_PLAYER_X, map_data.world_right() - ARMOR_ARENA[1])
     bounds = tuple(x + offset for x in ARMOR_ARENA)
@@ -70,20 +68,19 @@ def enter_from_beast(entry, city_left):
         p.hook_giant = None
     play_mode.stage = __import__(__name__)
     start_fight(bounds, min(bounds[1] - 105, max(ARMOR_BOSS_X + offset, p.x + 340)), city_left)
-    place_supplies(p, True, bounds=supply_bounds)
     if play_mode.background.town_transition is None:   # 짐승 격파 뒤 걸어오며 이미 시가지 배경으로 바뀌었다
         play_mode.background.enter_armor_town(city_left)
     camera.set_view(ARMOR_CAMERA_ZOOM, at=0.5)
 
 
 def start_fight(bounds, boss_x, city_left):
-    global boss, arena, supply_bounds, city_start, defeat_shot_started, spear_cd, demo_wire_cd
+    global boss, arena, city_start, defeat_shot_started, spear_cd, demo_wire_cd
     p = play_mode.player
     left, right = p.move_bounds
     right = max(right, boss_x + ARMOR_CITY_AFTER_BOSS)
     p.move_bounds = (left, right)
     camera.right_edge = max(camera.right_edge, right + 310)
-    city_start, arena, supply_bounds = city_left, (city_left, right), bounds
+    city_start, arena = city_left, (city_left, right)
     map_data.extend_city(city_start, camera.right_edge)
     p.titan_wait = False
     boss = ArmorGiant(boss_x)
@@ -270,7 +267,7 @@ def demo_step():
         fire_spear(*target)
         toggle_spear()
     p.move_dir = direction if abs(dx) > 115 else 0
-    if demo_wire_cd > 0 or not p.has_gas() or p.state_machine.cur_state is p.WIRE:
+    if demo_wire_cd > 0 or p.state_machine.cur_state is p.WIRE:
         return
     desired_floor = min(TOP_FLOOR, boss.neck_floor())
     danger = boss.zones if boss.attack else ()

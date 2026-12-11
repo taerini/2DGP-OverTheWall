@@ -550,25 +550,8 @@ def update_high_floors():
 
 
 def colossal_city(x, city_left, city_right):
-    """초대형 앞 계단을 깔고, 초대형이 걸어올 길(우리 벽까지)에도 높은 층과 가스 보급을 둔다."""
-    from gas_pickup import GasPickup, upper_floor
-
+    """초대형 앞 계단을 깔고, 초대형이 걸어올 길(우리 벽까지)에도 높은 층을 둔다."""
     map_data.raise_city(min(city_left, WALL_X + 10), city_right)
-    map_data.raise_near(WALL_X, city_right)      # 보급 자리를 고를 때만 온 길에 깔고, 이후로는 화면 둘레만 남긴다
-    stair_start = max(city_left, x - COLOSSAL_STAIRS[0])
-    stair_end = x - COLOSSAL_STAIRS[1]
-    game_world.add_object(GasPickup(stair_start + 230, play_mode.player, 0), LAYER_BUILDING)
-    for floor in range(5, FLOORS_MAX, 5):
-        spans = [span for span in map_data.lanes[floor] if span[0] < stair_end and span[1] > stair_start]
-        if not spans:
-            continue
-        target = stair_start + 540 + floor * 42
-        left, right = min(spans, key=lambda span: abs(min(span[1], max(span[0], target)) - target))
-        supply_x = min(right - 55, max(left + 55, target))
-        game_world.add_object(GasPickup(supply_x, play_mode.player, floor), LAYER_BUILDING)
-    for i, supply_x in enumerate(range(round(WALL_X + 600), round(stair_start) - 300, round(COLOSSAL_GAS_GAP))):
-        floor = upper_floor(supply_x, (0, 5, 10)[i % 3]) if i % 3 else 0
-        game_world.add_object(GasPickup(supply_x, play_mode.player, floor), LAYER_BUILDING)
 
 
 def preview_colossal():

@@ -4,20 +4,12 @@ import game_world
 import play_mode
 from ally import Levi, Mikasa
 from cannon import Cannon, CartCannon
-from config import (LAYER_ALLY, LAYER_BUILDING, LAYER_WALL_CANNON, GAS_CARD_AMOUNT,
+from config import (LAYER_ALLY, LAYER_BUILDING, LAYER_WALL_CANNON,
                     THUNDER_SPEAR_CARD_AMMO, DEMO_CARDS)
 
 
 def blade(p):
     p.blade += 0.15      # 곱하기로 불어나지 않게 더한다 (9장 = 2.35배)
-
-
-def gas_save(p):
-    p.gas_cost *= 0.75
-
-
-def gas_supply(p):
-    p.gas += GAS_CARD_AMOUNT
 
 
 def wire(p):
@@ -126,8 +118,6 @@ unique_mikasa = unique(Mikasa)
 # (이름, 설명, 적용 함수, 최대 횟수, 나올 조건)
 UPGRADES = [
     ('칼날 강화', '공격력 +15%', blade, 9, None),
-    ('가스 절약', '와이어 가스 소모 -25%', gas_save, 3, None),
-    ('가스 보급', f'보유 가스 +{GAS_CARD_AMOUNT:g}', gas_supply, 5, None),
     ('와이어 강화', '감는 속도 +30%', wire, 4, None),
     ('동료: 리바이', '앞장서서 달리며 가까운 거인의 목덜미를 벤다', levi, 1, can_summon_levi),
     ('동료: 미카사', '주인공 곁의 거인을 하나씩 골라 쓰러뜨린다', mikasa, 1, can_summon_mikasa),
