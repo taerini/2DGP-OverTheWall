@@ -5,7 +5,7 @@ import play_mode
 from ally import Levi, Mikasa
 from cannon import Cannon, CartCannon
 from config import (LAYER_ALLY, LAYER_BUILDING, LAYER_WALL_CANNON, REGEN_CARD_PCT, REGEN_CARD_MAX, REGEN_TICK,
-                    HEAL_CARD_BELOW,
+                    HEAL_CARD_BELOW, HEAL_CARD_LOW, HEAL_CARD_LOW_WEIGHT, HEAL_CARD_SURE,
                     THUNDER_SPEAR_CARD_AMMO, DEMO_CARDS)
 
 
@@ -90,6 +90,28 @@ def hurt_enough():
     return p.hp < p.max_hp * HEAL_CARD_BELOW
 
 
+def hp_ratio():
+    p = play_mode.player
+    return p.hp / p.max_hp
+
+
+def card_weight(u):
+    """카드가 뽑힐 무게: 생명이 적으면 응급 처치가 더 잘 나온다"""
+    if u[2] is first_aid and hp_ratio() < HEAL_CARD_LOW:
+        return HEAL_CARD_LOW_WEIGHT
+    return 1.0
+
+
+def weighted_sample(cards, k):
+    """무게를 따라 겹치지 않게 k 장을 뽑는다"""
+    cards, picks = list(cards), []
+    while cards and len(picks) < k:
+        u = random.choices(cards, weights=[card_weight(c) for c in cards])[0]
+        cards.remove(u)
+        picks.append(u)
+    return picks
+
+
 def at_wall():
     """벽을 지키는 판에서 성 대포와 벽 보수 카드가 나온다."""
     return not play_mode.wall.away
@@ -164,10 +186,11 @@ def roll():
     pool = [u for u in UPGRADES if taken.get(u[0], 0) < u[3] and (u[4] is None or u[4]())]
     first_mikasa = getattr(play_mode.stage, 'mikasa_unlocked', False) and not mikasa_shown
     must = [u for u in pool if (rolls < len(DEMO_CARDS) and u[0] == DEMO_CARDS[rolls])
-            or (first_mikasa and u[2] is mikasa)]
+            or (first_mikasa and u[2] is mikasa)
+            or (u[2] is first_aid and hp_ratio() < HEAL_CARD_SURE)]
     rolls += 1
     rest = [u for u in pool if u not in must]
-    picks = must + random.sample(rest, min(3 - len(must), len(rest)))
+    picks = must + weighted_sample(rest, 3 - len(must))
     if any(u[2] is mikasa for u in picks):
         mikasa_shown = True
     random.shuffle(picks)
