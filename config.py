@@ -145,7 +145,7 @@ FOREST_ROAR_REINFORCEMENTS = (
     ('normal', 4), ('normal', 2), ('erratic', 2),
 )                             # 종류와 출발 층 (0부터). 5층의 일반 거인은 6층까지 친다
 FOREST_ROAR_SPAWN_GAP = 0.65  # 포효 뒤 증원은 한 마리씩 들어온다
-FOREST_ROAR_SPAWN_PAD = 220.0  # 새 증원이 화면 오른쪽 바깥에서 나오는 거리
+FOREST_ROAR_SPAWN_PAD = 220.0  # 포효에 응한 거인이 화면 오른쪽 바깥(여성형 뒤)에서 나오는 거리
 FEM_SLAM_FLOORS = (3, 5)      # 내려치기가 닿는 4~6층 (층 인덱스는 0부터)
 FEM_SLAM_DWELL = 3.0          # 4~6층에 연속으로 머물러야 내려치기를 준비하는 시간
 FEM_SLAM_FRAMES = (0.0, 0.11, 0.23, 0.36, 0.49, 0.58, 0.63, 0.68, 0.74, 0.82, 0.97, 1.09)

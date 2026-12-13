@@ -146,20 +146,12 @@ def ambient_spawn_allowed(x):
 
 
 def on_giant_roar(giant):
-    """뒤에 남은 거인을 부르고 오른쪽의 새 증원을 예약한다."""
+    """여성형이 외치면 포효에 응한 거인들이 여성형 뒤(화면 오른쪽 밖)에서 달려오도록 예약한다."""
     global roar_next, roar_timer
     if giant is not female:
         return False
     if roar_next is None:
         roar_next, roar_timer = 0, 0.0
-        p = play_mode.player
-        for other in play_mode.giants():
-            if other is giant or other.boss or not other.alive() or other.x >= p.x:
-                continue
-            if other.state != 'hold':
-                other.state = 'walk'
-                other.guard_t = 0.0
-            other.rally_to(max(other.x, p.x - 120), until_arrival=True)
     return True
 
 
