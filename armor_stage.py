@@ -31,6 +31,7 @@ ATTACK_POSES = {
 }
 boss = None
 arena = ARMOR_ARENA
+practice = False         # 갑옷 거인 연습 (python main.py armor): 쓰러지면 결과 화면 없이 다시 시작한다
 city_start = WALL_X + 10.0
 spear_card_due = False
 defeat_shot_started = False
@@ -54,6 +55,10 @@ def init():
     play_mode.background.enter_armor_town(SHIGANSHINA_START, now=True)
     camera.set_view(ARMOR_CAMERA_ZOOM, at=0.5, now=True)
     camera.reset(camera_focus(p))
+    if practice:
+        p.has_tornado = True                    # 이야기대로 왔다면 이미 받았을 회오리 베기
+        p.regen = ARMOR_TEST_REGEN              # 연습: 재생력을 미리 걸어 둔다
+        play_mode.hud.show_banner('연습 · 갑옷 거인', '쓰러지면 바로 다시 시작 · ESC 메뉴')
 
 
 def enter_from_beast(entry, city_left):

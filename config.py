@@ -91,6 +91,7 @@ HOLD_HERO_DY = 25            # 잡혔을 때 주먹 가운데에서 주인공 �
 REGEN_TICK = 5.0             # 재생력 카드: 이 간격마다 회복한다
 REGEN_CARD_PCT = 0.05        # 재생력 한 장이 한 번에 회복하는 생명 (최대 생명에 대한 비율). 겹치면 더해진다
 REGEN_CARD_MAX = 2           # 재생력 카드는 두 장까지
+ARMOR_TEST_REGEN = 0.10      # 갑옷 거인 연습(python main.py armor): 처음부터 REGEN_TICK 마다 생명 10% 회복
 REGEN_HIT_DELAY = 3.0        # 맞은 뒤 이만큼은 재생력이 멈춘다 (싸우는 중에는 차지 않는다)
 HEAL_CARD_BELOW = 0.9        # 생명이 이 비율보다 적을 때만 응급 처치 카드가 나온다
 HEAL_CARD_LOW = 0.5          # 생명이 이 비율보다 적으면 응급 처치가 다른 카드보다 HEAL_CARD_LOW_WEIGHT 배 잘 나온다

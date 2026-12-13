@@ -169,6 +169,8 @@ def reset():
     config.ZONE_SHIFT = 0.0
     ZONE_STARTS[2] = math.inf  # 여성형을 쓰러뜨릴 때까지 숲이 이어진다
     import stage1
+    import armor_stage
+    armor_stage.practice = False
     ZONES[:] = [dict(z) for z in ORIGINAL]
     map_data.restore_upper()
     play_mode.stage = stage1

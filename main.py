@@ -17,11 +17,14 @@ render.setup()
 if 'test' in sys.argv[1:]:          # python main.py test → 테스트 창 (test_mode.py)
     import test_mode
     game_framework.run(test_mode)
-elif 'armor' in sys.argv[1:]:       # python main.py armor → 갑옷 거인 와이어전
+elif 'armor' in sys.argv[1:]:       # python main.py armor → 갑옷 거인 연습 (쓰러지면 바로 다시 시작)
+    import armor_stage
     import boss_stage
     if 'demo' in sys.argv[1:]:
         import demo
         demo.ON = True             # python main.py armor demo → 갑옷 거인전 자동 시연 (일반 속도)
+    else:
+        armor_stage.practice = True
     game_framework.run(boss_stage.prepare('armor'))
 elif 'after-female' in sys.argv[1:]:
     import stage1

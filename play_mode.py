@@ -121,6 +121,10 @@ def on_player_down():
         hitstop = max(hitstop, 0.15)       # 마지막 한 방에 잠깐 멈칫
         camera.shake(0.6)
         result_mode.set_result(False, kills, upgrades_taken, play_time, 'dead', zone_of(player.x))
+        import armor_stage
+        if armor_stage.practice and getattr(stage, 'mode', None) == 'armor':
+            import boss_stage                  # 갑옷 거인 연습: 결과 화면 없이 처음부터 다시
+            next_mode = boss_stage.prepare('armor')
         sound.stop_bgm(2500 if result_mode.ending else 1200)
 
 
