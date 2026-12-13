@@ -26,6 +26,9 @@ elif 'armor' in sys.argv[1:]:       # python main.py armor → 갑옷 거인 연
     else:
         armor_stage.practice = True
     game_framework.run(boss_stage.prepare('armor'))
+elif 'beast' in sys.argv[1:]:       # python main.py beast → 짐승 거인전부터 (시간시나 입구)
+    import stage1
+    game_framework.run(stage1.prepare_after_female('beast'))
 elif 'after-female' in sys.argv[1:]:
     import stage1
     game_framework.run(stage1.prepare_after_female())

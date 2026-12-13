@@ -37,12 +37,12 @@ hint_flags = set()
 started = False
 
 
-def prepare_after_female():
-    """테스트 시작점을 한 번만 예약한다."""
+def prepare_after_female(at='female'):
+    """테스트 시작점을 한 번만 예약한다. at='beast'면 시간시나 입구(짐승 거인전 시작)에서"""
     import boss_stage
     global after_female_requested
     boss_stage.reset()
-    after_female_requested = True
+    after_female_requested = at
     return play_mode
 
 
@@ -64,12 +64,12 @@ def init():
     play_mode.wall.away = False                 # 지나친 거인이 돌아가 성벽을 공격한다
     camera.set_view(FIELD_CAMERA_ZOOM, now=True)
     if after_female_requested:
-        after_female_requested = False
         started = mikasa_unlocked = spawn_paused = female_defeated = True
         open_city(SHIGANSHINA_START)
         hint_i = len(HINTS)
         p = play_mode.player
-        p.x = FOREST_FEMALE_X + FOREST_FEMALE_LEAD
+        beast = after_female_requested == 'beast'
+        p.x = SHIGANSHINA_START - BEAST_TEST_LEAD if beast else FOREST_FEMALE_X + FOREST_FEMALE_LEAD
         p.auto_x = None
         p.has_tornado = True
         play_mode.farthest_x = p.x
@@ -78,7 +78,11 @@ def init():
         play_mode.wall.gate_open = 1.0
         camera.reset(p.x)
         p.mouse = camera.to_screen(p.x + 60, LANE_Y[2])
-        play_mode.hud.show_banner('테스트 · 여성형 거인 격파 직후', '오른쪽으로 이동해 시간시나 구로')
+        if beast:
+            play_mode.hud.show_banner('테스트 · 짐승 거인전', '오른쪽으로 이동해 시간시나 구로')
+        else:
+            play_mode.hud.show_banner('테스트 · 여성형 거인 격파 직후', '오른쪽으로 이동해 시간시나 구로')
+        after_female_requested = False
         sound.play_bgm('title')
 
 
