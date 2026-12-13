@@ -308,8 +308,10 @@ def update_spawns(dt):
     # 거인은 주인공이 있는 구간의 다음 구간 시작점(화면 밖)에서 나와 걸어온다. 시간이 지날수록 자주
     spawn_t['fort'] -= dt
     if spawn_t['fort'] <= 0 and not getattr(stage, 'spawn_paused', False):
-        zone = ZONES[zone_of(player.x)]
-        m = spawn_mult() * zone.get('crowd', 1.0)   # 구간마다 거인 수가 다르다
+        # 구간마다 거인 수가 다르다. 뒤로 물러나도 가 본 가장 먼 구간을 따른다
+        # (숲에 들어가면 첫 구간의 거인 수 제한이 풀리므로, 들판으로 돌아가면 제한 없이 쏟아지던 것을 막는다)
+        zone = ZONES[max(zone_of(player.x), progress())]
+        m = spawn_mult() * zone.get('crowd', 1.0)
         spawn_t['fort'] = max(2.4, 5.5 - play_time * 0.015) * (0.6 if near_fort else 1.0) / m
         cap = zone.get('ambient_cap')
         room = cap - alive if cap is not None else None
