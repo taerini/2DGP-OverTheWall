@@ -800,6 +800,8 @@ class Player:
         if self.regen <= 0 or self.dead or self.hp >= self.max_hp:
             self.regen_t = 0.0
             return
+        if self.safe_t < REGEN_HIT_DELAY:     # 맞은 직후에는 멈춘다 (쌓인 시간은 그대로 둔다)
+            return
         self.regen_t += dt
         if self.regen_t >= REGEN_TICK:
             self.regen_t -= REGEN_TICK
