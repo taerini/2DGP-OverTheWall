@@ -262,7 +262,7 @@ ALL_ZONES = [
     dict(name='거목의 숲', bg=2, prop='bigtree', fx='firefly', shafts=True,
          rim=(170, 225, 140), skin=(176, 196, 168), particle=(200, 255, 120), fog=(80, 120, 92),
          gap=(190, 290), kind='normal',
-         crowd=0.55, preset_crowd=2.10, ambient_cap=4,
+         crowd=0.55, preset_crowd=1.18, ambient_cap=4,   # 서 있는 거인은 들판(crowd 1.18)과 같은 간격
          preset_wake=(900.0, 380.0, 380.0),  # 화면 밖에서도 일부는 주인공이 가까워지면 먼저 움직인다
          story='건물만 한 나무가 빽빽하다. 숲 안으로 들어간다'),
     dict(name='달밤의 고성', bg=3, prop='tower', fx='cold', moon=True,
